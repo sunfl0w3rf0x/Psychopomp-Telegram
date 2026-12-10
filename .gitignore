@@ -1,0 +1,15 @@
+.env
+.env.*
+dist/
+coverage/
+.deno-cache/
+node_modules/
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+*.bak
+*.zip
+*.bundle
+*.log

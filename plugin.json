@@ -1,0 +1,15 @@
+{
+  "id": "psychopomp",
+  "name": "Psychopomp",
+  "version": "0.3.0-rc.14",
+  "apiVersion": 3,
+  "description": "Telegram text, single-photo, and voice-note bridge for Psycheros private DMs and approved groups",
+  "enabled": false,
+  "capabilities": {
+    "settings": true,
+    "externalConversations": true
+  },
+  "entrypoints": {
+    "psycheros": "./src/plugin.ts"
+  }
+}
