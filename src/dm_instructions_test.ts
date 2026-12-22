@@ -65,6 +65,23 @@ Deno.test("DM guidance persists by account and follows only its current binding"
   }
 });
 
+Deno.test("companion closing guidance is scoped to an active approved binding", async () => {
+  const root = await Deno.makeTempDir();
+  const binding = [{ chatId: "202", conversationId: "peer", enabled: true,
+    stale: false }];
+  try {
+    const guidance = await dmInstructionsForTurn(root, "101", "peer",
+      binding, true);
+    strictEqual(guidance?.includes("react_in_telegram_dm"), true);
+    strictEqual(guidance?.includes("independently initiated"), true);
+    strictEqual(await dmInstructionsForTurn(root, "101", "peer", binding),
+      undefined);
+    binding[0].enabled = false;
+    strictEqual(await dmInstructionsForTurn(root, "101", "peer", binding,
+      true), undefined);
+  } finally { await Deno.remove(root, { recursive: true }); }
+});
+
 Deno.test("DM guidance route requires an enabled binding and prompt hook isolates it", async () => {
   const root = await Deno.makeTempDir();
   let enabled = false;

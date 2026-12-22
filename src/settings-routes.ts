@@ -1,4 +1,11 @@
-import { listDiscoveredDms, listDiscoveredGroups } from "./discovery.ts";
+import {
+  blockDiscoveredDm,
+  dismissDiscoveredDm,
+  listBlockedHumanDms,
+  listDiscoveredDms,
+  listDiscoveredGroups,
+  unblockDiscoveredDm,
+} from "./discovery.ts";
 import type { BridgeStatus, PluginServices } from "./plugin.ts";
 import { telegramBotId } from "./telegram.ts";
 import { groupTurnLimits } from "./group-limits.ts";
@@ -8,7 +15,7 @@ import {
 } from "./group-instructions.ts";
 import { reactionJournal } from "./reactions.ts";
 import { privateContacts } from "./private-contacts.ts";
-import { privateDmPolicy, type DmLimits } from "./private-dm-policy.ts";
+import { type DmLimits, privateDmPolicy } from "./private-dm-policy.ts";
 import { listDmInstructions, saveDmInstructions } from "./dm-instructions.ts";
 
 export const TOKEN_KEY = "PSYCHEROS_PLUGIN_PSYCHOPOMP_TELEGRAM_BOT_TOKEN";
@@ -58,27 +65,39 @@ export function createSettingsRoutes(
         if (request.headers.get("Sec-Fetch-Site") === "cross-site") {
           return json({ error: "Cross-site settings request refused" }, 403);
         }
-        const input = await request.json().catch(() => null) as
-          { accountId?: unknown } | null;
-        if (!input || input.accountId !== null &&
-          typeof input.accountId !== "string") {
+        const input = await request.json().catch(() => null) as {
+          accountId?: unknown;
+        } | null;
+        if (
+          !input || input.accountId !== null &&
+            typeof input.accountId !== "string"
+        ) {
           return json({ error: "Invalid primary human selection" }, 400);
         }
         const botId = await configuredBot(services);
         if (!botId) return json({ error: "Configure a bot token first" }, 409);
         const bindings = (await services.externalConversations
           ?.listTelegramDmSettings?.(botId))?.bindings ?? [];
-        const bots = (await privateContacts(services.statePath).list(botId)).contacts;
-        const humanIds = bindings.filter((b) => b.enabled &&
-          !bots.some((c) => c.accountId === b.chatId))
+        const bots =
+          (await privateContacts(services.statePath).list(botId)).contacts;
+        const humanIds = bindings.filter((b) =>
+          b.enabled &&
+          !bots.some((c) => c.accountId === b.chatId)
+        )
           .map((b) => b.chatId);
         try {
-          await privateDmPolicy(services.statePath).setPrimary(botId,
-            input.accountId as string | null, humanIds);
+          await privateDmPolicy(services.statePath).setPrimary(
+            botId,
+            input.accountId as string | null,
+            humanIds,
+          );
           return json({ primaryHumanId: input.accountId });
         } catch (error) {
-          return json({ error: error instanceof Error ? error.message :
-            "Could not save primary human" }, 409);
+          return json({
+            error: error instanceof Error
+              ? error.message
+              : "Could not save primary human",
+          }, 409);
         }
       },
     },
@@ -89,15 +108,20 @@ export function createSettingsRoutes(
         if (request.headers.get("Sec-Fetch-Site") === "cross-site") {
           return json({ error: "Cross-site settings request refused" }, 403);
         }
-        const config = await request.json().catch(() => null) as DmLimits | null;
+        const config = await request.json().catch(() => null) as
+          | DmLimits
+          | null;
         const botId = await configuredBot(services);
         if (!botId) return json({ error: "Configure a bot token first" }, 409);
         try {
           await privateDmPolicy(services.statePath).configure(config!);
           return json({ saved: true });
         } catch (error) {
-          return json({ error: error instanceof Error ? error.message :
-            "Could not save external DM limits" }, 400);
+          return json({
+            error: error instanceof Error
+              ? error.message
+              : "Could not save external DM limits",
+          }, 400);
         }
       },
     },
@@ -115,10 +139,23 @@ export function createSettingsRoutes(
           notes?: unknown;
           username?: unknown;
         } | null;
-        if (!input || typeof input.accountId !== "string" ||
+        if (
+          !input || typeof input.accountId !== "string" ||
           !/^[1-9][0-9]*$/.test(input.accountId) ||
-          !["approve", "reject", "pause", "resume", "revoke", "update", "add", "route", "discard-held"].includes(
-            String(input.action))) {
+          ![
+            "approve",
+            "reject",
+            "pause",
+            "resume",
+            "revoke",
+            "update",
+            "add",
+            "route",
+            "discard-held",
+          ].includes(
+            String(input.action),
+          )
+        ) {
           return json({ error: "Invalid private contact action" }, 400);
         }
         const botId = await configuredBot(services);
@@ -134,34 +171,59 @@ export function createSettingsRoutes(
             }
             await contacts.updateRoute(botId, input.accountId, input.username);
           } else if (input.action === "add") {
-            if (typeof input.username !== "string" ||
-              typeof input.label !== "string") {
+            if (
+              typeof input.username !== "string" ||
+              typeof input.label !== "string"
+            ) {
               return json({ error: "Invalid outbound contact" }, 400);
             }
-            await contacts.addOutbound(botId, input.accountId,
-              input.username, input.label);
+            await contacts.addOutbound(
+              botId,
+              input.accountId,
+              input.username,
+              input.label,
+            );
           } else if (input.action === "update") {
-            if (typeof input.label !== "string" ||
-              typeof input.notes !== "string") {
+            if (
+              typeof input.label !== "string" ||
+              typeof input.notes !== "string"
+            ) {
               return json({ error: "Invalid contact details" }, 400);
             }
-            await contacts.update(botId, input.accountId, input.label, input.notes);
+            await contacts.update(
+              botId,
+              input.accountId,
+              input.label,
+              input.notes,
+            );
           } else if (input.action === "reject") {
             await contacts.reject(botId, input.accountId);
           } else {
-            if (!host) return json({ error: "Compatible host unavailable" }, 503);
+            if (!host) {
+              return json({ error: "Compatible host unavailable" }, 503);
+            }
             if (input.action === "approve") {
               await contacts.approve(botId, input.accountId, host);
             } else {
-              await contacts.setState(botId, input.accountId,
-                input.action === "resume" ? "approved" :
-                input.action === "pause" ? "paused" : "revoked", host);
+              await contacts.setState(
+                botId,
+                input.accountId,
+                input.action === "resume"
+                  ? "approved"
+                  : input.action === "pause"
+                  ? "paused"
+                  : "revoked",
+                host,
+              );
             }
           }
           return json({ state: await contacts.list(botId) });
         } catch (error) {
-          return json({ error: error instanceof Error ? error.message :
-            "Could not update private contact" }, 409);
+          return json({
+            error: error instanceof Error
+              ? error.message
+              : "Could not update private contact",
+          }, 409);
         }
       },
     },
@@ -203,6 +265,7 @@ export function createSettingsRoutes(
             configured: false,
             active: false,
             chats: [],
+            blockedHumanDms: [],
             privateContacts: [],
             privateSafety: null,
             pendingKnocks: [],
@@ -230,23 +293,66 @@ export function createSettingsRoutes(
         const chats = (await listDiscoveredDms(services.statePath)).filter(
           (row) => row.botId === botId,
         );
-        const privateState = await privateContacts(services.statePath).list(botId);
+        const privateState = await privateContacts(services.statePath).list(
+          botId,
+        );
         const policy = privateDmPolicy(services.statePath);
-        const probeActivity = await host?.listTelegramContactProbeActivity?.(botId) ?? [];
+        const probeActivity =
+          await host?.listTelegramContactProbeActivity?.(botId) ?? [];
         const groups = (await listDiscoveredGroups(services.statePath)).filter(
           (row) => row.botId === botId,
         );
         const settings = await host?.listTelegramDmSettings?.(botId);
-        const humanIds = (settings?.bindings ?? []).filter((b) => b.enabled &&
-          !privateState.contacts.some((c) => c.accountId === b.chatId))
+        const humanIds = (settings?.bindings ?? []).filter((b) =>
+          b.enabled &&
+          !privateState.contacts.some((c) => c.accountId === b.chatId)
+        )
           .map((b) => b.chatId);
         await policy.primary(botId, humanIds);
         const privateSafety = await policy.status(botId);
+        const dmTurnReviews = await Promise.all(
+          privateSafety.deferred
+            .filter((row) => row.state === "uncertain")
+            .map(async (row) => {
+              try {
+                const review = await host?.getTelegramDmTurnReview?.(
+                  { botId, chatId: row.chatId },
+                  row.messageId,
+                  row.latestMessageId,
+                );
+                return {
+                  chatId: row.chatId,
+                  messageId: row.messageId,
+                  latestMessageId: row.latestMessageId,
+                  review: review ?? null,
+                };
+              } catch (error) {
+                return {
+                  chatId: row.chatId,
+                  messageId: row.messageId,
+                  latestMessageId: row.latestMessageId,
+                  review: null,
+                  error: error instanceof Error
+                    ? error.message
+                    : "Review evidence unavailable",
+                };
+              }
+            }),
+        );
         const groupBindings = await host?.listTelegramGroupSettings?.(botId) ??
           [];
         const issues = await host?.listTelegramDmDeliveryIssues?.(botId) ?? [];
         const activity = await host?.listTelegramDmDeliveryActivity?.(botId) ??
           [];
+        const dmResetStatus = await Promise.all((settings?.bindings ?? []).map(
+          async (binding) => ({
+            chatId: binding.chatId,
+            status: await host?.getTelegramDmResetStatus?.({
+              botId,
+              chatId: binding.chatId,
+            }) ?? null,
+          }),
+        ));
         const groupPending =
           await host?.listTelegramGroupPendingDeliveries?.(botId) ?? [];
         const groupTargets =
@@ -266,14 +372,18 @@ export function createSettingsRoutes(
         const dmInstructions = (await listDmInstructions(services.statePath))
           .filter((entry) => entry.botId === botId);
         const reactions = await reactionJournal(services.statePath).list(botId);
-        const dmReactions = await reactionJournal(services.statePath, "dm").list(botId);
+        const dmReactions = await reactionJournal(services.statePath, "dm")
+          .list(botId);
         return json({
           configured: true,
           botId,
           active: !!settings,
           chats,
+          blockedHumanDms: (await listBlockedHumanDms(services.statePath))
+            .filter((row) => row.botId === botId),
           privateContacts: privateState.contacts,
           privateSafety,
+          dmTurnReviews,
           pendingKnocks: privateState.knocks,
           outboundPending: privateState.outboundPending,
           probeActivity,
@@ -288,6 +398,7 @@ export function createSettingsRoutes(
           reactions,
           dmReactions,
           bindings: settings?.bindings ?? [],
+          dmResetStatus,
           conversations: settings?.conversations ?? [],
           activity,
           issueCount: issues.length,
@@ -384,6 +495,53 @@ export function createSettingsRoutes(
     },
     {
       method: "POST",
+      path: "/dm-reconcile",
+      async handler(request: Request, services: PluginServices) {
+        if (request.headers.get("Sec-Fetch-Site") === "cross-site") {
+          return json({ error: "Cross-site settings request refused" }, 403);
+        }
+        const input = await request.json().catch(() => null) as {
+          chatId?: unknown;
+          sequence?: unknown;
+          decision?: unknown;
+        } | null;
+        if (
+          !input || typeof input.chatId !== "string" ||
+          !/^[1-9][0-9]*$/.test(input.chatId) ||
+          !Number.isSafeInteger(input.sequence) ||
+          (input.decision !== "confirmed" && input.decision !== "skip")
+        ) {
+          return json({ error: "Invalid private delivery review" }, 400);
+        }
+        const botId = await configuredBot(services);
+        if (!botId) return json({ error: "Configure a bot token first" }, 409);
+        const reconcile = services.externalConversations
+          ?.reconcileTelegramDmDelivery;
+        if (!reconcile) {
+          return json({
+            error: "Compatible host DM review service unavailable",
+          }, 503);
+        }
+        try {
+          return json(
+            await reconcile(
+              botId,
+              input.chatId,
+              input.sequence as number,
+              input.decision,
+            ),
+          );
+        } catch (error) {
+          return json({
+            error: error instanceof Error
+              ? error.message
+              : "Could not review private delivery",
+          }, 409);
+        }
+      },
+    },
+    {
+      method: "POST",
       path: "/group-reconcile",
       async handler(request: Request, services: PluginServices) {
         if (request.headers.get("Sec-Fetch-Site") === "cross-site") {
@@ -447,8 +605,10 @@ export function createSettingsRoutes(
           return json({ error: "Invalid reaction review decision" }, 400);
         }
         try {
-          await reactionJournal(services.statePath,
-            input.kind === "dm" ? "dm" : "group").reconcile(
+          await reactionJournal(
+            services.statePath,
+            input.kind === "dm" ? "dm" : "group",
+          ).reconcile(
             botId,
             input.actionId,
             input.outcome,
@@ -465,37 +625,123 @@ export function createSettingsRoutes(
     },
     {
       method: "POST",
+      path: "/reconcile-dm-turn",
+      async handler(request: Request, services: PluginServices) {
+        if (request.headers.get("Sec-Fetch-Site") === "cross-site") {
+          return json({ error: "Cross-site settings request refused" }, 403);
+        }
+        const input = await request.json().catch(() => null) as {
+          chatId?: unknown;
+          expectedConversationId?: unknown;
+          messageId?: unknown;
+          latestMessageId?: unknown;
+          reviewed?: unknown;
+        } | null;
+        if (
+          !input || typeof input.chatId !== "string" ||
+          !/^[1-9][0-9]*$/.test(input.chatId) ||
+          typeof input.expectedConversationId !== "string" ||
+          !input.expectedConversationId ||
+          typeof input.messageId !== "string" ||
+          !/^[1-9][0-9]*$/.test(input.messageId) ||
+          typeof input.latestMessageId !== "string" ||
+          !/^[1-9][0-9]*$/.test(input.latestMessageId) ||
+          input.reviewed !== true
+        ) {
+          return json(
+            { error: "Explicit private turn review is required" },
+            400,
+          );
+        }
+        const botId = await configuredBot(services);
+        const host = services.externalConversations;
+        if (!botId) return json({ error: "Configure a bot token first" }, 409);
+        if (
+          !host?.getTelegramDmTurnReview ||
+          !host.reconcileTelegramDmInterruptedTurn ||
+          !host.listTelegramDmSettings
+        ) {
+          return json(
+            { error: "Compatible private turn review unavailable" },
+            503,
+          );
+        }
+        try {
+          const binding = (await host.listTelegramDmSettings(botId)).bindings
+            .find((row) => row.botId === botId && row.chatId === input.chatId);
+          if (
+            !binding || binding.conversationId !== input.expectedConversationId
+          ) {
+            throw new Error(
+              "Authorized private DM binding changed; reload review",
+            );
+          }
+          return json(
+            await privateDmPolicy(services.statePath)
+              .recoverInterrupted(
+                botId,
+                input.chatId,
+                input.expectedConversationId,
+                input.messageId,
+                input.latestMessageId,
+                host,
+              ),
+          );
+        } catch (error) {
+          return json({
+            error: error instanceof Error
+              ? error.message
+              : "Could not reconcile private turn",
+          }, 409);
+        }
+      },
+    },
+    {
+      method: "POST",
       path: "/discard-deferred-dm",
       async handler(request: Request, services: PluginServices) {
         if (request.headers.get("Sec-Fetch-Site") === "cross-site") {
           return json({ error: "Cross-site settings request refused" }, 403);
         }
-        const input = await request.json().catch(() => null) as
-          { chatId?: unknown; expectedConversationId?: unknown } | null;
-        if (!input || typeof input.chatId !== "string" ||
+        const input = await request.json().catch(() => null) as {
+          chatId?: unknown;
+          expectedConversationId?: unknown;
+        } | null;
+        if (
+          !input || typeof input.chatId !== "string" ||
           !/^[1-9][0-9]*$/.test(input.chatId) ||
           typeof input.expectedConversationId !== "string" ||
-          !input.expectedConversationId) {
+          !input.expectedConversationId
+        ) {
           return json({ error: "Invalid deferred reply selection" }, 400);
         }
         const botId = await configuredBot(services);
         if (!botId) return json({ error: "Configure a bot token first" }, 409);
         const binding = (await services.externalConversations
           ?.listTelegramDmSettings?.(botId))?.bindings.find((row) =>
-          row.chatId === input.chatId);
-        if (!binding || binding.conversationId !== input.expectedConversationId) {
+            row.chatId === input.chatId
+          );
+        if (
+          !binding || binding.conversationId !== input.expectedConversationId
+        ) {
           return json({ error: "DM binding changed; reload settings" }, 409);
         }
         if (binding.enabled && binding.participation === "active") {
-          return json({ error: "Pause or set this DM to Observe Only first" }, 409);
+          return json(
+            { error: "Pause or set this DM to Observe Only first" },
+            409,
+          );
         }
         try {
           const discarded = await privateDmPolicy(services.statePath)
             .discardPending(botId, input.chatId, input.expectedConversationId);
           return json({ discarded });
         } catch (error) {
-          return json({ error: error instanceof Error ? error.message :
-            "Could not discard deferred reply" }, 409);
+          return json({
+            error: error instanceof Error
+              ? error.message
+              : "Could not discard deferred reply",
+          }, 409);
         }
       },
     },
@@ -506,29 +752,41 @@ export function createSettingsRoutes(
         if (request.headers.get("Sec-Fetch-Site") === "cross-site") {
           return json({ error: "Cross-site settings request refused" }, 403);
         }
-        const input = await request.json().catch(() => null) as
-          { chatId?: unknown; text?: unknown } | null;
-        if (!input || typeof input.chatId !== "string" ||
+        const input = await request.json().catch(() => null) as {
+          chatId?: unknown;
+          text?: unknown;
+        } | null;
+        if (
+          !input || typeof input.chatId !== "string" ||
           !/^[1-9][0-9]*$/.test(input.chatId) ||
           typeof input.text !== "string" || input.text.length > 2000 ||
-          input.text.includes("\0")) {
-          return json({ error: "Invalid DM guidance (maximum 2000 characters)" }, 400);
+          input.text.includes("\0")
+        ) {
+          return json({
+            error: "Invalid DM guidance (maximum 2000 characters)",
+          }, 400);
         }
         const botId = await configuredBot(services);
         if (!botId) return json({ error: "Configure a bot token first" }, 409);
         const settings = await services.externalConversations
           ?.listTelegramDmSettings?.(botId);
         const binding = settings?.bindings.find((row) =>
-          row.chatId === input.chatId && row.enabled && !row.stale);
+          row.chatId === input.chatId && row.enabled && !row.stale
+        );
         if (!binding) return json({ error: "Approve this DM first" }, 409);
         try {
           await saveDmInstructions(services.statePath, {
-            botId, chatId: input.chatId, text: input.text,
+            botId,
+            chatId: input.chatId,
+            text: input.text,
           });
           return json({ saved: true });
         } catch (error) {
-          return json({ error: error instanceof Error ? error.message :
-            "Could not save DM guidance" }, 400);
+          return json({
+            error: error instanceof Error
+              ? error.message
+              : "Could not save DM guidance",
+          }, 400);
         }
       },
     },
@@ -838,6 +1096,60 @@ export function createSettingsRoutes(
     },
     {
       method: "POST",
+      path: "/human-dm-request",
+      async handler(request: Request, services: PluginServices) {
+        if (request.headers.get("Sec-Fetch-Site") === "cross-site") {
+          return json({ error: "Cross-site settings request refused" }, 403);
+        }
+        const input = await request.json().catch(() => null) as {
+          chatId?: unknown;
+          action?: unknown;
+        } | null;
+        if (
+          !input || typeof input.chatId !== "string" ||
+          !/^[0-9]+$/.test(input.chatId) ||
+          !["dismiss", "block", "unblock"].includes(String(input.action))
+        ) {
+          return json({ error: "Invalid human DM request action" }, 400);
+        }
+        const botId = await configuredBot(services);
+        if (!botId) return json({ error: "Configure a bot token first" }, 409);
+        if (!services.externalConversations?.listTelegramDmSettings) {
+          return json(
+            { error: "Compatible host DM settings unavailable" },
+            503,
+          );
+        }
+        try {
+          const bindings = (await services.externalConversations
+            .listTelegramDmSettings(botId)).bindings;
+          if (bindings.some((row) => row.chatId === input.chatId)) {
+            throw new Error(
+              "An authorized DM cannot be dismissed or blocked here",
+            );
+          }
+          if (input.action !== "unblock") {
+            await discoveredChat(services, botId, input.chatId);
+          }
+          if (input.action === "dismiss") {
+            await dismissDiscoveredDm(services.statePath, botId, input.chatId);
+          } else if (input.action === "block") {
+            await blockDiscoveredDm(services.statePath, botId, input.chatId);
+          } else {
+            await unblockDiscoveredDm(services.statePath, botId, input.chatId);
+          }
+          return json({ action: input.action });
+        } catch (error) {
+          return json({
+            error: error instanceof Error
+              ? error.message
+              : "Could not update human DM request",
+          }, 409);
+        }
+      },
+    },
+    {
+      method: "POST",
       path: "/chats",
       async handler(request: Request, services: PluginServices) {
         if (request.headers.get("Sec-Fetch-Site") === "cross-site") {
@@ -900,30 +1212,45 @@ export function createSettingsRoutes(
           chatId?: unknown;
           expectedConversationId?: unknown;
           requestId?: unknown;
+          existingConversationId?: unknown;
         } | null;
         if (
           !input || typeof input.chatId !== "string" ||
+          !/^[0-9]+$/.test(input.chatId) ||
           typeof input.expectedConversationId !== "string" ||
-          typeof input.requestId !== "string"
+          typeof input.requestId !== "string" ||
+          (input.existingConversationId !== undefined &&
+            typeof input.existingConversationId !== "string")
         ) {
           return json({ error: "Invalid DM context reset" }, 400);
         }
         const botId = await configuredBot(services);
         if (!botId) return json({ error: "Configure a bot token first" }, 409);
-        if (!services.externalConversations?.rotateTelegramDmContext) {
+        if (
+          !services.externalConversations?.rotateTelegramDmContext ||
+          !services.externalConversations.listTelegramDmSettings
+        ) {
           return json(
             { error: "Compatible host reset service unavailable" },
             503,
           );
         }
         try {
-          const chat = await discoveredChat(services, botId, input.chatId);
+          const binding = (await services.externalConversations
+            .listTelegramDmSettings(botId)).bindings.find((row) =>
+              row.botId === botId && row.chatId === input.chatId
+            );
+          if (!binding) throw new Error("Authorized DM binding not found");
+          const chat = (await listDiscoveredDms(services.statePath)).find(
+            (row) => row.botId === botId && row.chatId === input.chatId,
+          );
           const result = await services.externalConversations
             .rotateTelegramDmContext(
-              { botId, chatId: chat.chatId },
+              { botId, chatId: input.chatId },
               input.expectedConversationId,
               input.requestId,
-              `Telegram DM · ${chat.displayName}`,
+              `Telegram DM · ${chat?.displayName ?? input.chatId}`,
+              input.existingConversationId,
             );
           return json(result);
         } catch (error) {

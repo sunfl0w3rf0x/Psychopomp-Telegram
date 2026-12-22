@@ -7,8 +7,7 @@ const upstream = Deno.env.get("PSYCHEROS_DEV_CHECKOUT");
 const project = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 Deno.test({
-  name:
-    "0.3.0 release candidate zip is accepted by the Psycheros 1.1.3 installer",
+  name: "0.3.0-rc.15 zip is accepted by the pinned Psycheros installer",
   ignore: !upstream,
   async fn() {
     const { default: JSZip } = await import("npm:jszip@3");
@@ -39,10 +38,10 @@ Deno.test({
       }
       const preview = await new PluginInstaller(root).inspectZip(
         await zip.generateAsync({ type: "uint8array" }),
-        "psychopomp-0.3.0-rc.14.zip",
+        "psychopomp-0.3.0-rc.15.zip",
       );
       strictEqual(preview.manifest.id, "psychopomp");
-      strictEqual(preview.manifest.version, "0.3.0-rc.14");
+      strictEqual(preview.manifest.version, "0.3.0-rc.15");
       strictEqual(preview.manifest.apiVersion, 3);
       strictEqual(preview.manifest.enabled, false);
       strictEqual(preview.restartRequired, true);
@@ -70,6 +69,7 @@ for (
     "0.3.0-rc.11",
     "0.3.0-rc.12",
     "0.3.0-rc.13",
+    "0.3.0-rc.14",
   ]
 ) {
   Deno.test({
@@ -115,7 +115,7 @@ for (
         await Deno.readTextFile(join(project, "plugin.json")),
       );
       strictEqual(newManifest.id, "psychopomp");
-      strictEqual(newManifest.version, "0.3.0-rc.14");
+      strictEqual(newManifest.version, "0.3.0-rc.15");
       let db: InstanceType<typeof DBClient> | undefined;
       let groupConversationId: string | undefined;
       try {
@@ -347,14 +347,14 @@ for (
           "plugin.json",
           JSON.stringify({ ...newManifest, enabled: true }),
         );
-        zip.file("src/plugin.ts", 'export default {version: "0.3.0-rc.14"};');
+        zip.file("src/plugin.ts", 'export default {version: "0.3.0-rc.15"};');
         const installer = new PluginInstaller(root);
         const preview = await installer.inspectZip(
           await zip.generateAsync({ type: "uint8array" }),
-          "psychopomp-0.3.0-rc.14.zip",
+          "psychopomp-0.3.0-rc.15.zip",
         );
         strictEqual(preview.existing?.version, previousVersion);
-        strictEqual(preview.manifest.version, "0.3.0-rc.14");
+        strictEqual(preview.manifest.version, "0.3.0-rc.15");
         strictEqual(preview.restartRequired, true);
         const result = await installer.installDraft(preview.draftId);
         strictEqual(result.backupPath !== undefined, true);
@@ -362,7 +362,7 @@ for (
         strictEqual(
           JSON.parse(await Deno.readTextFile(join(pluginDir, "plugin.json")))
             .version,
-          "0.3.0-rc.14",
+          "0.3.0-rc.15",
         );
         strictEqual(
           await Deno.readTextFile(
@@ -474,7 +474,7 @@ for (
         );
         strictEqual(
           new TextDecoder().decode(fresh.stdout).trim(),
-          "0.3.0-rc.14",
+          "0.3.0-rc.15",
         );
 
         db = new DBClient(dbPath);

@@ -13,6 +13,7 @@ import {
 import { renderTelegramSettings } from "./settings.ts";
 import { syncOutgoingOnce } from "./outbound.ts";
 import {
+  isBlockedHumanDm,
   markDiscoveredGroupUnavailable,
   rememberDiscoveredDm,
   rememberDiscoveredGroup,
@@ -31,6 +32,7 @@ import {
 import { privateContacts } from "./private-contacts.ts";
 import { privateDmPolicy } from "./private-dm-policy.ts";
 import { sendTelegramDmTool, setSendDmRuntime } from "./send-dm-tool.ts";
+import { voluntaryDestinations, destinationGuidance } from "./destinations.ts";
 import {
   sendTelegramPhotoTool,
   setSendPhotoRuntime,
@@ -215,6 +217,9 @@ export function createIncomingHandler(
           }
         },
       );
+      return;
+    }
+    if (await isBlockedHumanDm(services.statePath, botId, message.chatId)) {
       return;
     }
     await rememberDiscoveredDm(services.statePath, message);
@@ -945,7 +950,7 @@ export const tools = [
 
 export const promptHooks = [{
   name: "telegram-room-guidance",
-  maxChars: 4200,
+  maxChars: 6500,
   async run(context: { conversationId: string }): Promise<string | undefined> {
     const services = promptServices;
     if (!services?.externalConversations) return;
@@ -953,6 +958,9 @@ export const promptHooks = [{
       services.env?.get(TOKEN_KEY);
     if (!token) return;
     const botId = telegramBotId(token);
+    const destinationText = destinationGuidance(await voluntaryDestinations(
+      services.statePath, botId, services.externalConversations));
+    let contextGuidance: string | undefined;
     if (services.externalConversations.listTelegramGroupSettings) {
       const groupGuidance = await roomInstructionsForTurn(
         services.statePath,
@@ -960,17 +968,27 @@ export const promptHooks = [{
         context.conversationId,
         await services.externalConversations.listTelegramGroupSettings(botId),
       );
-      if (groupGuidance) return groupGuidance;
+      if (groupGuidance) contextGuidance = groupGuidance;
     }
-    if (!services.externalConversations.listTelegramDmSettings) return;
+    if (contextGuidance) return [contextGuidance, destinationText]
+      .filter(Boolean).join("\n\n");
+    if (!services.externalConversations.listTelegramDmSettings) return destinationText;
     const settings = await services.externalConversations
       .listTelegramDmSettings(botId);
-    return await dmInstructionsForTurn(
+    const companion = (await privateContacts(services.statePath).list(botId))
+      .contacts.some((contact) => contact.accountId === settings.bindings.find(
+        (binding) => binding.conversationId === context.conversationId &&
+          binding.enabled && !binding.stale && binding.participation === "active"
+      )?.chatId && contact.state === "approved");
+    contextGuidance = await dmInstructionsForTurn(
       services.statePath,
       botId,
       context.conversationId,
       settings.bindings,
+      companion,
     );
+    return [contextGuidance, destinationText].filter(Boolean).join("\n\n") ||
+      undefined;
   },
 }];
 

@@ -16,6 +16,23 @@ Deno.test("settings fragment escapes names and leaves chat toggles off until hos
       text: "hello",
     });
     const html = await renderTelegramSettings(statePath);
+    const inlineScript = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+    if (!inlineScript) throw new Error("Settings script missing");
+    new Function(inlineScript);
+    if (
+      !html.includes('id="pp-dm-turn-review-status"') ||
+      !html.includes("Close reviewed turn and resume latest") ||
+      !html.includes("/api/plugins/psychopomp/reconcile-dm-turn")
+    ) {
+      throw new Error("Interrupted private turn review control missing");
+    }
+    if (
+      !html.includes('class="pp-reset-blockers" role="status"') ||
+      !html.includes("Server refused reset (HTTP ") ||
+      !html.includes("Review held delivery")
+    ) {
+      throw new Error("DM reset feedback and blocker links missing");
+    }
     if (html.includes('<script>alert("x")</script>')) {
       throw new Error("Untrusted display name was not escaped");
     }
@@ -26,16 +43,32 @@ Deno.test("settings fragment escapes names and leaves chat toggles off until hos
     if (!html.includes("Create a new Psycheros conversation")) {
       throw new Error("Expected default new-conversation choice");
     }
-    if (!html.includes('class="pp-conversation-id" hidden') ||
+    if (
+      !html.includes("Change conversation / Reset context") ||
+      !html.includes(
+        "row.querySelector('.pp-reset-dm').disabled = !data.active || !binding",
+      ) ||
+      !html.includes("Dismiss request") || !html.includes("Block intake") ||
+      !html.includes("Blocked human DM accounts") ||
+      !html.includes('id="pp-bound-dm-template"') ||
+      !html.includes("existingConversationId")
+    ) {
+      throw new Error("RC.15 recovery and human DM controls missing");
+    }
+    if (
+      !html.includes('class="pp-conversation-id" hidden') ||
       !html.includes("conversation_peek") ||
       !html.includes("Instructions for this DM") ||
-      !html.includes("discardDeferredDm")) {
+      !html.includes("discardDeferredDm")
+    ) {
       throw new Error("Private DM lookup and guidance controls missing");
     }
-    if (!html.includes("toggle.checked = contact.state === 'approved'") ||
+    if (
+      !html.includes("toggle.checked = contact.state === 'approved'") ||
       !html.includes("Contact access and revocation") ||
       !html.includes("pp-dm-reaction-activity") ||
-      !html.includes("@media (max-width: 600px)")) {
+      !html.includes("@media (max-width: 600px)")
+    ) {
       throw new Error("Private contact mobile controls or diagnostics missing");
     }
     if (
@@ -87,7 +120,8 @@ Deno.test("group settings render room approval and blocklist without participant
       !html.includes("PsychopompSettings.resetGroup(this)") ||
       !html.includes('class="settings-input pp-group-settling" disabled') ||
       !["0", "1000", "2000", "3000", "5000"].every((ms) =>
-        html.includes(`<option value="${ms}">`)) ||
+        html.includes(`<option value="${ms}">`)
+      ) ||
       !html.includes("Current legacy timing") ||
       html.includes("pp-group-debounce") ||
       html.includes("pp-group-max-wait") ||

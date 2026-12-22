@@ -121,6 +121,135 @@ function discoveryPath(statePath: string): string {
   return `${statePath}/discovered-dms.json`;
 }
 
+const dmQueues = new Map<string, Promise<void>>();
+async function exclusiveDm<T>(
+  path: string,
+  action: () => Promise<T>,
+): Promise<T> {
+  const previous = dmQueues.get(path) ?? Promise.resolve();
+  let release!: () => void;
+  const next = new Promise<void>((resolve) => release = resolve);
+  dmQueues.set(path, next);
+  await previous;
+  try {
+    return await action();
+  } finally {
+    release();
+    if (dmQueues.get(path) === next) dmQueues.delete(path);
+  }
+}
+
+function blockedPath(statePath: string): string {
+  return `${statePath}/blocked-human-dms.json`;
+}
+
+export async function listBlockedHumanDms(statePath: string): Promise<
+  Array<{
+    botId: string;
+    chatId: string;
+  }>
+> {
+  try {
+    const rows: unknown = JSON.parse(
+      await Deno.readTextFile(blockedPath(statePath)),
+    );
+    if (
+      !Array.isArray(rows) ||
+      !rows.every((row) =>
+        row && typeof row === "object" &&
+        /^[0-9]+$/.test(row.botId) && /^[0-9]+$/.test(row.chatId)
+      )
+    ) {
+      throw new Error("Invalid blocked human DM state");
+    }
+    return rows as Array<{ botId: string; chatId: string }>;
+  } catch (error) {
+    if (error instanceof Deno.errors.NotFound) return [];
+    throw error;
+  }
+}
+
+async function writeJson(path: string, value: unknown): Promise<void> {
+  await Deno.mkdir(path.slice(0, path.lastIndexOf("/")), { recursive: true });
+  const temporary = `${path}.${crypto.randomUUID()}.tmp`;
+  try {
+    await Deno.writeTextFile(temporary, JSON.stringify(value, null, 2) + "\n");
+    await Deno.rename(temporary, path);
+  } finally {
+    await Deno.remove(temporary).catch((error) => {
+      if (!(error instanceof Deno.errors.NotFound)) throw error;
+    });
+  }
+}
+
+export async function isBlockedHumanDm(
+  statePath: string,
+  botId: string,
+  chatId: string,
+): Promise<boolean> {
+  return (await listBlockedHumanDms(statePath)).some((row) =>
+    row.botId === botId && row.chatId === chatId
+  );
+}
+
+/** Dismissal is a visible-list action: a later message may rediscover the DM. */
+export async function dismissDiscoveredDm(
+  statePath: string,
+  botId: string,
+  chatId: string,
+): Promise<void> {
+  if (!/^[0-9]+$/.test(botId) || !/^[0-9]+$/.test(chatId)) {
+    throw new Error("Invalid Telegram DM identity");
+  }
+  await exclusiveDm(statePath, async () => {
+    const rows = await listDiscoveredDms(statePath);
+    await writeJson(
+      discoveryPath(statePath),
+      rows.filter((row) => row.botId !== botId || row.chatId !== chatId),
+    );
+  });
+}
+
+/** A block only affects this bot's human intake; it is not a Telegram API block. */
+export async function blockDiscoveredDm(
+  statePath: string,
+  botId: string,
+  chatId: string,
+): Promise<void> {
+  if (!/^[0-9]+$/.test(botId) || !/^[0-9]+$/.test(chatId)) {
+    throw new Error("Invalid Telegram DM identity");
+  }
+  await exclusiveDm(statePath, async () => {
+    const blocks = await listBlockedHumanDms(statePath);
+    if (!blocks.some((row) => row.botId === botId && row.chatId === chatId)) {
+      blocks.push({ botId, chatId });
+      await writeJson(blockedPath(statePath), blocks);
+    }
+    const rows = await listDiscoveredDms(statePath);
+    await writeJson(
+      discoveryPath(statePath),
+      rows.filter((row) => row.botId !== botId || row.chatId !== chatId),
+    );
+  });
+}
+
+export async function unblockDiscoveredDm(
+  statePath: string,
+  botId: string,
+  chatId: string,
+): Promise<void> {
+  if (!/^[0-9]+$/.test(botId) || !/^[0-9]+$/.test(chatId)) {
+    throw new Error("Invalid Telegram DM identity");
+  }
+  await exclusiveDm(statePath, async () => {
+    const blocks = await listBlockedHumanDms(statePath);
+    await writeJson(
+      blockedPath(statePath),
+      blocks.filter((row) => row.botId !== botId || row.chatId !== chatId),
+    );
+  });
+}
+
 export async function listDiscoveredDms(
   statePath: string,
 ): Promise<DiscoveredDm[]> {
@@ -133,7 +262,13 @@ export async function listDiscoveredDms(
   }
   const rows: unknown = JSON.parse(text);
   if (!Array.isArray(rows)) throw new Error("Invalid discovered DM state");
-  return rows as DiscoveredDm[];
+  const blocks = await listBlockedHumanDms(statePath);
+  return (rows as DiscoveredDm[]).filter((row) =>
+    !blocks.some((blocked) =>
+      blocked.botId === row.botId &&
+      blocked.chatId === row.chatId
+    )
+  );
 }
 
 /** Discovery records metadata only. It cannot enable or bind a chat. */
@@ -147,27 +282,32 @@ export async function rememberDiscoveredDm(
     message.senderId !== message.chatId ||
     message.senderIsBot
   ) return;
-  const current = await listDiscoveredDms(statePath);
-  const next = current.filter((row) =>
-    row.botId !== message.botId || row.chatId !== message.chatId
-  );
-  next.push({
-    botId: message.botId,
-    chatId: message.chatId,
-    displayName: message.senderName.trim().slice(0, 80) ||
-      `Chat ${message.chatId}`,
-    lastSeenAt: message.sentAt,
-  });
-  next.sort((a, b) => b.lastSeenAt - a.lastSeenAt);
-  await Deno.mkdir(statePath, { recursive: true });
-  const path = discoveryPath(statePath);
-  const temporary = `${path}.${crypto.randomUUID()}.tmp`;
-  try {
-    await Deno.writeTextFile(temporary, JSON.stringify(next, null, 2) + "\n");
-    await Deno.rename(temporary, path);
-  } finally {
-    await Deno.remove(temporary).catch((error) => {
-      if (!(error instanceof Deno.errors.NotFound)) throw error;
+  await exclusiveDm(statePath, async () => {
+    if (await isBlockedHumanDm(statePath, message.botId, message.chatId)) {
+      return;
+    }
+    const current = await listDiscoveredDms(statePath);
+    const next = current.filter((row) =>
+      row.botId !== message.botId || row.chatId !== message.chatId
+    );
+    next.push({
+      botId: message.botId,
+      chatId: message.chatId,
+      displayName: message.senderName.trim().slice(0, 80) ||
+        `Chat ${message.chatId}`,
+      lastSeenAt: message.sentAt,
     });
-  }
+    next.sort((a, b) => b.lastSeenAt - a.lastSeenAt);
+    await Deno.mkdir(statePath, { recursive: true });
+    const path = discoveryPath(statePath);
+    const temporary = `${path}.${crypto.randomUUID()}.tmp`;
+    try {
+      await Deno.writeTextFile(temporary, JSON.stringify(next, null, 2) + "\n");
+      await Deno.rename(temporary, path);
+    } finally {
+      await Deno.remove(temporary).catch((error) => {
+        if (!(error instanceof Deno.errors.NotFound)) throw error;
+      });
+    }
+  });
 }
