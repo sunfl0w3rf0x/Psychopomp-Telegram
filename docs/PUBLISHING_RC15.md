@@ -15,5 +15,22 @@ This is a handoff, not authorization to publish. Use the `sunfl0w3rf0x` account 
    ```
 
    The tag query must return no tag before creation. Confirm `gh auth status` identifies the intended account without copying its token into notes.
-4. Only after approval, push the reviewed branch, open and review a public pull request, then merge it through the repository's normal process. Record the merged commit. Create the new `v0.3.0-rc.15` tag **on that merged commit**, not on RC.14. Create a prerelease using `RELEASE_NOTES_RC15.md`, attach only `dist/psychopomp-0.3.0-rc.15-community-installer.zip`, and verify the downloaded asset hash. Do not attach the earlier development ZIP or an entire host source tree.
+4. Only after approval, push the reviewed branch and open a public pull request:
+
+   ```powershell
+   git push origin release/rc15-community
+   gh pr create --repo sunfl0w3rf0x/Psychopomp-Telegram --base main --head release/rc15-community --fill
+   ```
+
+   Review and merge through the repository's normal process. Confirm the merged `origin/main` contains the intended diff and record its commit. Then create the new tag **on that merged commit**, not on RC.14, and publish a prerelease:
+
+   ```powershell
+   git fetch origin main
+   $mergedCommit = (git rev-parse origin/main).Trim()
+   git tag v0.3.0-rc.15 $mergedCommit
+   git push origin v0.3.0-rc.15
+   gh release create v0.3.0-rc.15 '.\dist\psychopomp-0.3.0-rc.15-community-installer.zip' --repo sunfl0w3rf0x/Psychopomp-Telegram --title 'Psychopomp v0.3.0-rc.15' --notes-file '.\RELEASE_NOTES_RC15.md' --prerelease
+   ```
+
+   Verify the downloaded asset hash. Do not attach the earlier development ZIP or an entire host source tree.
 5. Keep the source worktree, pinned host checkout, public ZIP, patch, release manifest, test evidence, and RC.14 rollback artifacts until the release can be rebuilt and recovered independently. No Docker or filesystem cleanup is part of publication.
