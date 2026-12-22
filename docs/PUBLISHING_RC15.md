@@ -2,7 +2,7 @@
 
 This is a handoff, not authorization to publish. Use the `sunfl0w3rf0x` account exclusively. Keep the private development repository separate. The historical `v0.3.0-rc.14` tag and release asset stay untouched.
 
-1. Review branch `release/rc15-community`, its three local commits, [release notes](../RELEASE_NOTES_RC15.md), and the [installer guide](../community-installer/README.md). Check that the public diff and release ZIP contain no private data or credentials.
+1. Review branch `release/rc15-community`, its commits, [release notes](../RELEASE_NOTES_RC15.md), and the [installer guide](../community-installer/README.md). Check that the public diff and release ZIP contain no private data or credentials.
 2. Verify the candidate on a clean checkout and complete owner-controlled restored-copy upgrade rehearsals, especially RC.14 / Psycheros 1.1.3 data migrations and service configuration. The automated installer tests do not replace that rehearsal.
 3. In PowerShell 5.1, verify the archive and patch against the hashes in the release notes:
 
@@ -15,14 +15,7 @@ This is a handoff, not authorization to publish. Use the `sunfl0w3rf0x` account 
    ```
 
    The tag query must return no tag before creation. Confirm `gh auth status` identifies the intended account without copying its token into notes.
-4. Only after approval, push the reviewed branch and open a public pull request:
-
-   ```powershell
-   git push origin release/rc15-community
-   gh pr create --repo sunfl0w3rf0x/Psychopomp-Telegram --base main --head release/rc15-community --fill
-   ```
-
-   Review and merge through the repository's normal process. Confirm the merged `origin/main` contains the intended diff and record its commit. Then create the new tag **on that merged commit**, not on RC.14, and publish a prerelease:
+4. The release branch has been pushed for review. After separate owner approval, merge its reviewed pull request through the repository's normal process. Confirm the merged `origin/main` contains the intended diff and record its commit. Then create the new tag **on that merged commit**, not on RC.14, and publish a prerelease:
 
    ```powershell
    git fetch origin main
