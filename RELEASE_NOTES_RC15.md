@@ -28,7 +28,7 @@ See the [installer guide](community-installer/README.md) for Windows PowerShell 
 | Public disabled runtime ZIP SHA-256 | `9ed410ab495bc06dc2b6ad400333d375b9dbd3da790b46387253dc9f8fcdb549` |
 | Complete community installer ZIP SHA-256 | `10de9bf5d0c3f35dbe5ab662ee1b1957541f8e444d3e22b72bca801a28fdf928` |
 
-The public runtime ZIP contains the same 20 runtime files as the verified final source and a disabled manifest. Its deterministic JSZip bytes differ from the earlier PowerShell/.NET development ZIP, whose SHA-256 is `0dcf8cb14e05c657670db470b9b89a9c00961e070053eff1a2d1c61ec3980c22`.
+The public runtime ZIP contains the same 20 runtime files as the verified final development ZIP after CRLF-to-LF normalization, including a disabled manifest. Its raw entry and archive bytes differ because the public builder normalizes line endings and uses JSZip; the earlier PowerShell/.NET development ZIP SHA-256 is `0dcf8cb14e05c657670db470b9b89a9c00961e070053eff1a2d1c61ec3980c22`.
 
 The isolated public installer suite passed 10 tests; one optional FFmpeg host smoke was ignored. The public plugin's Windows offline subset passed 86 tests with 42 host-dependent tests ignored. The final development baseline previously passed 120 host bridge, 54 host memory, 15 Entity Core runner, and 128 filtered plugin tests in its controlled Linux environment. Those prior results are provenance, not a new full public release run. A direct Windows host run with `--cached-only` could not start because `@std/assert` was absent from that cache. The known image-caption fixture failure also exists on the untouched prior baseline; the public plugin full suite was not claimed green here.
 
