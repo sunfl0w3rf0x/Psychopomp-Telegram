@@ -2,7 +2,7 @@
 
 The public repository contains plugin source, tests, installer code, and one cumulative Psycheros 1.1.6 patch. The full host tree is not redistributed. Preserve the historical RC.14 release and use a separate build directory for RC.15.
 
-The source manifest at `scripts/rc15-source-manifest.json` pins all 68 plugin source and test files to the final development commit `ff25b5340d0f2bf270a2ec8456f234b582c4ab51`. The public packager checks those file hashes before building. It creates a disabled runtime ZIP with no tests or state. From the repository root, with Deno 2 and `npm:jszip@3` available:
+The source manifest at `scripts/rc15-source-manifest.json` pins all 68 plugin source and test files to the final development commit `ff25b5340d0f2bf270a2ec8456f234b582c4ab51`. The public packager checks their SHA-256 hashes after LF normalization, so Windows and Unix Git checkouts can reproduce the same archive. It creates a disabled runtime ZIP with no tests or state. From the repository root, with Deno 2 and `npm:jszip@3` available:
 
 ```sh
 deno run -A --node-modules-dir=none scripts/package-plugin.ts

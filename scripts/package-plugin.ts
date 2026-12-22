@@ -25,7 +25,8 @@ if (JSON.stringify(actualFiles.sort()) !== JSON.stringify(Object.keys(provenance
   throw new Error("Public plugin file inventory differs from the final RC.15 source");
 }
 for (const [name, expected] of Object.entries(provenance.files)) {
-  if (await sha256(await Deno.readFile(join(root, name))) !== expected) {
+  const normalized = (await Deno.readTextFile(join(root, name))).replaceAll("\r\n", "\n");
+  if (await sha256(new TextEncoder().encode(normalized)) !== expected) {
     throw new Error(`Public plugin file differs from the final RC.15 source: ${name}`);
   }
 }
