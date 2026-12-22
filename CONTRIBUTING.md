@@ -14,7 +14,7 @@ Psychopomp is an **experimental community preview**, shared so that people can t
 
 ## Before opening an issue
 
-Check the [README](README.md), [community installer guide](community-installer/README.md), and [RC.14 installer review](docs/PHASE-8-RC14-INSTALLER-REVIEW.md). Please search existing issues first.
+Check the [README](README.md), [community installer guide](community-installer/README.md), and [RC.15 release notes](RELEASE_NOTES_RC15.md). Please search existing issues first.
 
 A useful bug report includes:
 
@@ -40,13 +40,13 @@ Please use a private channel for security vulnerabilities; see [SECURITY.md](SEC
 
 ### Current technical baseline
 
-- Psycheros **1.1.3**, pinned upstream commit `2b954d94bb0ead700895cd92b9ec04926d1452d5`.
-- Psychopomp `0.3.0-rc.14` plugin, disabled by default.
-- One cumulative RC.14 host compatibility patch under `patches/psycheros/1.1.3-2b954d9-phase6/`.
+- Psycheros **1.1.6**, pinned upstream commit `58b06cfaa32dfdffe0fd1dde8b8131db414f620e`.
+- Psychopomp `0.3.0-rc.15` plugin, disabled by default.
+- One cumulative RC.15 host compatibility patch under `patches/psycheros/1.1.6-58b06cf-rc15/`.
 - Deno 2 for the installer/runtime; Git and FFmpeg with Ogg/Opus support are required by the installer.
 
 For exact packaging, preflight, backup, upgrade, and restore expectations, see the [community installer guide](community-installer/README.md).
-For archive reproduction, see [RC.14 build notes](docs/BUILDING.md).
+For archive reproduction, see [RC.15 build notes](docs/BUILDING.md).
 
 ## What should stay out of pull requests
 

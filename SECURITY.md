@@ -1,10 +1,10 @@
 # Security policy
 
-Psychopomp `0.3.0-rc.14` is an **experimental community preview**, not a security-audited product. It integrates with an existing Psycheros runtime and communicates with the Telegram Bot API. Install it only in environments you control and understand.
+Psychopomp `0.3.0-rc.15` is an **experimental community preview**, not a security-audited product. It integrates with an existing Psycheros runtime and communicates with the Telegram Bot API. Install it only in environments you control and understand.
 
 ## Supported versions
 
-Security fixes are not currently guaranteed on any release. The only current candidate targets **Psychopomp `0.3.0-rc.14` and the exact pinned Psycheros 1.1.3 revision** described in the [README](README.md). Other host versions and forks are not covered by the packaged compatibility installer.
+Security fixes are not currently guaranteed on any release. The only current candidate targets **Psychopomp `0.3.0-rc.15` and the exact pinned Psycheros 1.1.6 revision** described in the [README](README.md). Other host versions and forks are not covered by the packaged compatibility installer.
 
 ## Reporting a vulnerability
 
