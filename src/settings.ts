@@ -12,7 +12,9 @@ export async function renderTelegramSettings(
 ): Promise<string> {
   const chats = await listDiscoveredDms(statePath);
   const groups = await listDiscoveredGroups(statePath);
-  const rows = chats.map((chat) => `
+  const renderDmRow = (
+    chat: { botId: string; chatId: string; displayName: string },
+  ) => `
     <div class="pp-chat" data-bot-id="${escapeHtml(chat.botId)}"
       data-chat-id="${escapeHtml(chat.chatId)}"
       data-title="${escapeHtml(`Telegram DM · ${chat.displayName}`)}">
@@ -35,10 +37,15 @@ export async function renderTelegramSettings(
         <a class="pp-open" hidden>Open conversation</a>
         <small class="pp-conversation-id" hidden></small>
       </div>
-      <button type="button" class="pp-reset-dm" onclick="PsychopompSettings.resetDm(this)" disabled>Reset active DM context</button>
-      <small>Starts a fresh Psycheros conversation for future messages. The previous conversation and ordinary long-term memories remain.</small>
+      <button type="button" class="pp-reset-dm" onclick="PsychopompSettings.resetDm(this)" disabled>Change conversation / Reset context</button>
+      <small>Choose a fresh conversation or an unbound ordinary conversation for future messages. This enables the DM; old history, receipts, and memories stay in place. Review unfinished turns and deliveries first.</small>
       <span class="pp-reset-status" role="status"></span>
+      <div class="pp-reset-blockers" role="status"></div>
       <a class="pp-previous" hidden>Previous conversation</a>
+      <div class="pp-request-actions">
+        <button type="button" class="pp-dismiss-dm" onclick="PsychopompSettings.humanDmRequest(this, 'dismiss')">Dismiss request</button>
+        <button type="button" class="pp-block-dm" onclick="PsychopompSettings.humanDmRequest(this, 'block')">Block intake</button>
+      </div>
       <details><summary>Instructions for this DM</summary>
         <p class="settings-note">Owner guidance for this private conversation. Companion identity and host instructions take priority.</p>
         <textarea class="settings-input pp-dm-guidance-text" maxlength="2000" rows="3"></textarea>
@@ -54,7 +61,8 @@ export async function renderTelegramSettings(
         </select>
       </label>
       <p class="pp-chat-status" aria-live="polite">Loading settings…</p>
-    </div>`).join("");
+    </div>`;
+  const rows = chats.map(renderDmRow).join("");
   const groupRows = groups.map((group) => `
     <div class="pp-group" data-bot-id="${escapeHtml(group.botId)}"
       data-chat-id="${escapeHtml(group.chatId)}"
@@ -144,6 +152,13 @@ export async function renderTelegramSettings(
     rows ||
     '<p class="settings-note">No private chats discovered yet.</p>'
   }</div>
+    <template id="pp-bound-dm-template">${
+    renderDmRow({ botId: "", chatId: "", displayName: "" })
+  }</template>
+    <details><summary>Blocked human DM accounts</summary>
+      <p class="settings-note">Psychopomp blocks intake for this bot. This does not block the account on Telegram. Unblocking permits a future message to appear as a new request.</p>
+      <ol id="pp-blocked-human-dms"></ol>
+    </details>
     <h3>Private DM contacts</h3>
     <label>Primary human
       <select id="pp-primary-human" class="settings-input"></select>
@@ -159,6 +174,7 @@ export async function renderTelegramSettings(
       <button type="button" onclick="PsychopompSettings.savePrivateSafety()">Save external DM limits</button>
       <span id="pp-dm-safety-status" role="status"></span>
       <ol id="pp-dm-deferred"></ol>
+      <span id="pp-dm-turn-review-status" role="status"></span>
     </details>
     <details><summary>Private reaction activity · <span id="pp-dm-reaction-count">loading</span></summary>
       <p class="settings-note">Uncertain reactions may already appear in Telegram. Review before marking an outcome; they are never resent automatically.</p>
@@ -223,6 +239,7 @@ export async function renderTelegramSettings(
       <summary id="pp-delivery-summary">Delivery activity · loading</summary>
       <p class="settings-note">Unresolved deliveries appear first, followed by recent activity (up to 30 records).
         An uncertain reply may have reached Telegram; it will not be sent again automatically.</p>
+      <p id="pp-delivery-review-status" role="status"></p>
       <ol id="pp-delivery-activity"></ol>
     </details>
   </section>
@@ -337,6 +354,45 @@ export async function renderTelegramSettings(
               button.title = button.disabled ? 'Pause or set this DM to Observe Only first' : '';
               button.onclick = () => this.discardDeferredDm(hold.chatId, hold.conversationId);
               item.append(' ', button);
+            }
+            if (hold.state === 'uncertain') {
+              const entry = (data.dmTurnReviews || []).find(r =>
+                r.chatId === hold.chatId && r.messageId === hold.messageId &&
+                r.latestMessageId === hold.latestMessageId);
+              const review = entry?.review;
+              const evidence = document.createElement('p');
+              evidence.textContent = review
+                ? 'Original input ' + hold.messageId + ' · latest input ' +
+                  hold.latestMessageId + ' · host ' + review.state +
+                  ' · attributed assistant rows ' + review.attributedAssistantRows +
+                  ' (snapshot matches ' + review.snapshotMatchedRows + ')' +
+                  ' · assistant tool-call rows ' + review.assistantToolCallRows +
+                  ' · possible tool-result rows since input ' + review.possibleToolRows +
+                  ' · public journal rows ' + review.journaledAssistantRows +
+                  ' · recorded newer inputs ' + review.recordedThroughLatest +
+                  ' · unclaimed through latest ' + review.unclaimedThroughLatest +
+                  ' · outstanding output ' + review.outputBlockers +
+                  (review.inFlight ? ' · generation still running' : '') +
+                  (!review.eligibleBinding ? ' · enable Active participation before review' : '') +
+                  (review.newerRecorded ? ' · newer input arrived; refresh' : '') +
+                  (review.otherUnfinished ? ' · another unfinished turn' : '')
+                : (entry?.error || 'Host review evidence unavailable.');
+              item.append(evidence);
+              const guidance = document.createElement('p');
+              guidance.textContent = 'Inspect the conversation and any tool effects before closing the original turn. This never reruns that generation or deletes recorded messages. Older unclaimed inputs are marked superseded by this explicit decision; at most one reply opportunity remains for the latest input. Resolve held deliveries separately.';
+              item.append(guidance);
+              if (review) {
+                const open = document.createElement('a');
+                open.href = '/c/' + encodeURIComponent(hold.conversationId);
+                open.textContent = 'Inspect conversation';
+                item.append(open);
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = 'Close reviewed turn and resume latest';
+                button.disabled = !review.canClose;
+                button.onclick = () => this.recoverInterruptedDm(hold);
+                item.append(' ', button);
+              }
             }
             deferred.append(item);
           }
@@ -625,6 +681,7 @@ export async function renderTelegramSettings(
             'Delivery activity · ' + count + ' need review · click to inspect';
           for (const delivery of data.activity || []) {
             const item = document.createElement('li');
+            item.id = 'pp-dm-delivery-' + delivery.sequence;
             const details = document.createElement('details');
             const summary = document.createElement('summary');
             const label = {
@@ -635,16 +692,39 @@ export async function renderTelegramSettings(
               uncertain: 'Uncertain · check Telegram before recovery',
               skipped: 'Skipped',
             }[delivery.state] || delivery.state;
-            const timestamp = delivery.finishedAt || delivery.attemptedAt ||
-              delivery.createdAt;
             summary.textContent = label + ' · ' +
-              (timestamp ? new Date(timestamp).toLocaleString() : 'time unavailable');
+              (delivery.attemptedAt
+                ? 'attempted ' + new Date(delivery.attemptedAt).toLocaleString()
+                : 'created ' + new Date(delivery.createdAt).toLocaleString());
             const description = document.createElement('p');
             description.textContent = 'Chat ' + delivery.chatId +
               (delivery.topicId ? ' · topic ' + delivery.topicId : '') +
               ' · delivery #' + delivery.sequence +
+              ' · ' + (delivery.deliveryType || 'text') +
+              ' · accepted parts ' + (delivery.acceptedParts ?? 0) +
+              (delivery.finishedAt ? ' · resolved ' +
+                new Date(delivery.finishedAt).toLocaleString() : '') +
+              (delivery.failureKind ? ' · ' + delivery.failureKind : '') +
               (delivery.reason ? ' · ' + delivery.reason : '');
             details.append(summary, description);
+            if (delivery.chatType === 'private' &&
+              (delivery.state === 'uncertain' || delivery.state === 'failed')) {
+              const explanation = document.createElement('p');
+              explanation.textContent = 'Check the destination in Telegram first. Verified delivered records your confirmation; Skip after review closes this delivery without sending it. Neither action retries.';
+              const reviewStatus = document.createElement('span');
+              reviewStatus.setAttribute('role', 'status');
+              for (const decision of ['confirmed', 'skip']) {
+                if (decision === 'confirmed' && delivery.state === 'failed') continue;
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = decision === 'confirmed'
+                  ? 'I verified it arrived' : 'Skip after review';
+                button.onclick = () => this.reconcileDm(
+                  delivery.sequence, delivery.chatId, decision, reviewStatus);
+                details.append(button);
+              }
+              details.append(explanation, reviewStatus);
+            }
             item.append(details);
             activity.append(item);
           }
@@ -730,28 +810,78 @@ export async function renderTelegramSettings(
               new Date(transport.lastErrorAt).toLocaleString() + '): ' +
               transport.lastError
             : (data.failure || '');
+          for (const binding of data.bindings || []) {
+            if (binding.botId !== data.botId ||
+              [...root.querySelectorAll('.pp-chat')].some(row =>
+                row.dataset.botId === binding.botId && row.dataset.chatId === binding.chatId)) continue;
+            const row = document.getElementById('pp-bound-dm-template').content.firstElementChild.cloneNode(true);
+            row.dataset.botId = binding.botId;
+            row.dataset.chatId = binding.chatId;
+            row.dataset.title = 'Telegram DM · ' + binding.chatId;
+            row.querySelector('strong').textContent = 'Telegram chat ' + binding.chatId;
+            row.querySelector('.pp-chat-id').textContent = 'Chat ' + binding.chatId;
+            row.querySelector('.pp-toggle').setAttribute('aria-label', 'Enable Telegram chat ' + binding.chatId);
+            row.querySelector('.pp-mode').setAttribute('aria-label', 'Participation for Telegram chat ' + binding.chatId);
+            root.querySelector('p.settings-note')?.remove();
+            root.append(row);
+          }
           for (const row of root.querySelectorAll('.pp-chat')) {
             row.hidden = row.dataset.botId !== data.botId;
             if (row.hidden) continue;
             const binding = data.bindings.find(b =>
               b.botId === row.dataset.botId && b.chatId === row.dataset.chatId);
+            const reset = (data.dmResetStatus || []).find(s =>
+              s.chatId === row.dataset.chatId)?.status;
+            const blockers = row.querySelector('.pp-reset-blockers');
+            blockers.replaceChildren();
+            if (binding && reset) {
+              const reasons = [
+                [reset.runningTurns, 'running generation or turn'],
+                [reset.uncertainTurns, 'uncertain turn completion'],
+                [reset.unclaimedInputs, 'unclaimed incoming message'],
+                [reset.unsentOutputs, 'unsent public output'],
+                [reset.sendingDeliveries, 'sending delivery'],
+                [reset.uncertainDeliveries, 'uncertain delivery'],
+              ].filter(([count]) => count > 0);
+              if (reasons.length) {
+                blockers.textContent = 'Reset blocked: ' + reasons.map(([count, name]) =>
+                  count + ' ' + name + (count === 1 ? '' : 's')).join('; ') + '. ';
+                if (reset.uncertainDeliveries) {
+                  const link = document.createElement('a');
+                  const issue = (data.activity || []).find(a => a.chatId === row.dataset.chatId &&
+                    (a.state === 'uncertain' || a.state === 'failed') &&
+                    a.chatType === 'private');
+                  link.href = issue ? '#pp-dm-delivery-' + issue.sequence : '#pp-delivery-activity';
+                  link.textContent = 'Review held delivery';
+                  blockers.append(link);
+                }
+              } else if (reset.stale) {
+                blockers.textContent = 'Deleted conversation; a fresh context can restore this authorized DM.';
+              } else {
+                blockers.textContent = 'No outstanding reset blockers reported.';
+              }
+            } else if (binding) {
+              blockers.textContent = 'Reset status unavailable; the server will check safety before changing the binding.';
+            }
             const toggle = row.querySelector('.pp-toggle');
             const mode = row.querySelector('.pp-mode');
             const select = row.querySelector('.pp-conversation');
             const status = row.querySelector('.pp-chat-status');
             const open = row.querySelector('.pp-open');
             const conversationId = row.querySelector('.pp-conversation-id');
-            row.querySelector('.pp-reset-dm').disabled = !data.active || !binding?.enabled || binding?.stale === true;
+            row.querySelector('.pp-reset-dm').disabled = !data.active || !binding;
+            row.querySelector('.pp-request-actions').hidden = !!binding || !data.active;
             row.querySelector('.pp-dm-guidance-save').disabled = !data.active || !binding?.enabled || binding?.stale === true;
             row.querySelector('.pp-dm-guidance-text').value =
               (data.dmInstructions || []).find(g => g.chatId === row.dataset.chatId)?.text || '';
             if (binding) row.dataset.conversationId = binding.conversationId;
+            row.dataset.stale = binding?.stale === true ? 'true' : 'false';
             conversationId.hidden = !binding || binding.stale;
             if (binding && !binding.stale) conversationId.textContent =
               'Psycheros conversation ID: ' + binding.conversationId +
               ' · use this as conversation_id in conversation_peek, or search the title with query.';
             toggle.checked = binding?.enabled === true;
-            toggle.disabled = !data.active;
+            toggle.disabled = !data.active || binding?.stale === true;
             mode.value = binding?.participation || 'observe-only';
             mode.disabled = !data.active || !binding || binding.stale;
             select.replaceChildren();
@@ -770,14 +900,35 @@ export async function renderTelegramSettings(
               status.textContent = data.active ? 'Off · no conversation assigned' : 'Enable the plugin to manage chats';
               open.hidden = true;
             } else {
-              select.disabled = true;
-              fresh.textContent = binding.title || 'Deleted conversation';
+              fresh.textContent = 'Create a fresh Psycheros conversation';
+              for (const conversation of data.conversations || []) {
+                if (conversation.id === binding.conversationId ||
+                  (data.bindings || []).some(b => b.conversationId === conversation.id) ||
+                  (data.groupBindings || []).some(b => b.conversationId === conversation.id)) continue;
+                const option = document.createElement('option');
+                option.value = conversation.id;
+                option.textContent = conversation.title;
+                select.append(option);
+              }
+              select.disabled = !data.active;
               status.textContent = binding.stale
                 ? 'Conversation was deleted · recovery needed'
                 : binding.enabled ? 'On · ' + (binding.participation === 'active' ? 'replies allowed' : 'Observe Only') : 'Off · messages are ignored';
               open.hidden = binding.stale;
               if (!binding.stale) open.href = '/c/' + encodeURIComponent(binding.conversationId);
             }
+          }
+          const blocked = document.getElementById('pp-blocked-human-dms');
+          blocked.replaceChildren();
+          for (const item of data.blockedHumanDms || []) {
+            const row = document.createElement('li');
+            row.textContent = 'Account ' + item.chatId + ' ';
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = 'Unblock';
+            button.onclick = () => this.humanDmRequest(item.chatId, 'unblock');
+            row.append(button);
+            blocked.append(row);
           }
           for (const row of document.querySelectorAll('#pp-group-list .pp-group')) {
             row.hidden = row.dataset.botId !== data.botId;
@@ -914,6 +1065,23 @@ export async function renderTelegramSettings(
           status.textContent = error.message;
         }
       },
+      async humanDmRequest(input, action) {
+        const chatId = typeof input === 'string' ? input :
+          input.closest('.pp-chat').dataset.chatId;
+        if (action === 'block' && !confirm('Block Psychopomp intake from account ' +
+          chatId + ' for this bot? This does not block the account on Telegram.')) return;
+        const status = document.getElementById('pp-settings-error');
+        try {
+          const response = await fetch('/api/plugins/psychopomp/human-dm-request', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chatId, action }),
+          });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error || 'Could not update request');
+          if (typeof input !== 'string') input.closest('.pp-chat').remove();
+          await this.load();
+        } catch (error) { status.textContent = error.message; }
+      },
       async saveGroup(input) {
         const row = input.closest('.pp-group');
         const status = row.querySelector('.pp-group-status');
@@ -1047,30 +1215,99 @@ export async function renderTelegramSettings(
           status.textContent = result.discarded ? 'Pending reply discarded' : 'No pending reply remained';
         } catch (error) { status.textContent = error.message; }
       },
+      async recoverInterruptedDm(hold) {
+        const status = document.getElementById('pp-dm-turn-review-status');
+        if (!confirm('I reviewed the original conversation, possible tool effects, and delivery journal. Close that old turn without rerunning it, retain all messages and receipts, and allow one reply opportunity for the latest recorded input?')) {
+          status.textContent = 'Review cancelled; the held turn is unchanged.';
+          return;
+        }
+        status.textContent = 'Recording private turn review…';
+        try {
+          const response = await fetch('/api/plugins/psychopomp/reconcile-dm-turn', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chatId: hold.chatId,
+              expectedConversationId: hold.conversationId,
+              messageId: hold.messageId, latestMessageId: hold.latestMessageId,
+              reviewed: true }),
+          });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(result.error ||
+            'Server refused private turn review (HTTP ' + response.status + ')');
+          await this.load();
+          status.textContent = result.pending
+            ? 'Old turn closed. One latest-input reply is eligible when authorized; earlier messages remain in history.'
+            : 'Old turn closed. No later input needs a reply.';
+        } catch (error) { status.textContent = error.message; }
+      },
       async resetDm(button) {
         const row = button.closest('.pp-chat');
         const status = row.querySelector('.pp-reset-status');
-        row.dataset.resetRequestId ||= crypto.randomUUID();
-        button.disabled = true;
-        status.textContent = 'Resetting active context…';
+        let submitted = false;
         try {
+          const selected = row.querySelector('.pp-conversation');
+          const existingConversationId = row.dataset.resetRequestId
+            ? (row.dataset.resetSelectedConversationId || undefined)
+            : (selected.value || undefined);
+          const destination = existingConversationId
+            ? 'the selected existing conversation' : 'a fresh conversation';
+          if (!confirm((row.dataset.resetRequestId
+            ? 'Retry the previous request for ' : 'Use ') + destination +
+            ' for future messages in this DM? ' +
+            'This enables the DM and keeps its participation mode. The old conversation, ' +
+            'history, receipts and memories remain; old output is not resent.')) {
+            status.textContent = 'Change cancelled; the binding is unchanged.';
+            return;
+          }
+          if (!row.dataset.resetRequestId) {
+            const bytes = new Uint8Array(16);
+            crypto.getRandomValues(bytes);
+            bytes[6] = (bytes[6] & 15) | 64;
+            bytes[8] = (bytes[8] & 63) | 128;
+            const hex = [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
+            row.dataset.resetRequestId = [hex.slice(0,8), hex.slice(8,12),
+              hex.slice(12,16), hex.slice(16,20), hex.slice(20)].join('-');
+            row.dataset.resetExpectedConversationId = row.dataset.conversationId;
+            row.dataset.resetSelectedConversationId = existingConversationId || '';
+          }
+          const previousWasStale = row.dataset.stale === 'true';
+          button.disabled = true;
+          status.textContent = 'Changing DM conversation…';
+          submitted = true;
           const response = await fetch('/api/plugins/psychopomp/reset-dm', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ chatId: row.dataset.chatId,
-              expectedConversationId: row.dataset.conversationId,
-              requestId: row.dataset.resetRequestId }),
+              expectedConversationId: row.dataset.resetExpectedConversationId,
+              requestId: row.dataset.resetRequestId,
+              ...(row.dataset.resetSelectedConversationId
+                ? { existingConversationId: row.dataset.resetSelectedConversationId }
+                : {}) }),
           });
-          const result = await response.json();
-          if (!response.ok) throw new Error(result.error || 'Could not reset DM context');
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok) {
+            delete row.dataset.resetRequestId;
+            delete row.dataset.resetExpectedConversationId;
+            delete row.dataset.resetSelectedConversationId;
+            status.textContent = 'Server refused reset (HTTP ' + response.status + '): ' +
+              (result.error || 'Could not reset DM context');
+            await this.load().catch(() => {});
+            return;
+          }
           delete row.dataset.resetRequestId;
-          await this.load();
-          const old = row.querySelector('.pp-previous');
-          old.href = '/c/' + encodeURIComponent(result.previousConversationId);
-          old.hidden = false;
-          status.textContent = 'Fresh active conversation created; previous conversation retained.';
-        } catch (error) {
-          status.textContent = error.message;
+          delete row.dataset.resetExpectedConversationId;
+          delete row.dataset.resetSelectedConversationId;
           await this.load().catch(() => {});
+          const old = row.querySelector('.pp-previous');
+          old.hidden = previousWasStale;
+          if (!old.hidden) old.href = '/c/' + encodeURIComponent(result.previousConversationId);
+          status.textContent = 'DM enabled in the selected conversation. Previous history retained.';
+        } catch (error) {
+          status.textContent = submitted
+            ? 'Could not confirm the reset: ' + error.message +
+              '. The original request ID is retained for a safe retry.'
+            : 'Client-side reset error before submission: ' + error.message;
+          await this.load().catch(() => {});
+        } finally {
+          button.disabled = false;
         }
       },
       async resetGroup(button) {
@@ -1185,6 +1422,34 @@ export async function renderTelegramSettings(
           await this.load();
         } catch (error) {
           document.getElementById('pp-settings-error').textContent = error.message;
+        }
+      },
+      async reconcileDm(sequence, chatId, decision, status) {
+        const meaning = decision === 'confirmed'
+          ? 'I checked Telegram and verified that this delivery arrived.'
+          : 'I reviewed this delivery and choose to close it without another send.';
+        if (!confirm(meaning + ' This cannot be used to retry. Continue?')) {
+          status.textContent = 'Review cancelled; delivery remains unchanged.';
+          return;
+        }
+        status.textContent = 'Recording owner decision…';
+        try {
+          const response = await fetch('/api/plugins/psychopomp/dm-reconcile', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sequence, chatId, decision }),
+          });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error || 'Could not review private delivery');
+          status.textContent = result.reconciled
+            ? 'Decision recorded; no message was sent.'
+            : 'This decision was already recorded; no message was sent.';
+          await this.load();
+          document.getElementById('pp-delivery-review-status').textContent =
+            status.textContent;
+        } catch (error) {
+          status.textContent = error.message;
+          document.getElementById('pp-delivery-review-status').textContent =
+            error.message;
         }
       },
       async reconcileGroup(sequence, decision) {

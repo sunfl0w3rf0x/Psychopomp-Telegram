@@ -7,7 +7,7 @@ Psychopomp connects an existing [Psycheros](https://github.com/PsycherosAI/Psych
 One Psychopomp installation connects **one existing Psycheros companion to one Telegram bot**. Independent installations can talk in shared Telegram conversations. Psychopomp is the bridge—not a second companion, model runtime, memory system, or speech provider.
 
 > [!WARNING]
-> **Experimental community preview — `0.3.0-rc.14`.** This is for people comfortable testing and troubleshooting an early release. It is **not yet certified across platforms**. Back up your existing Psycheros and Entity Core data and rehearse a restore before installing. The installer only accepts a specifically pinned Psycheros 1.1.3 source revision; it does **not** patch arbitrary or newer installations.
+> **Experimental community preview — `0.3.0-rc.15`.** This is for people comfortable testing and troubleshooting an early release. It is **not yet certified across platforms**. Back up your existing Psycheros and Entity Core data and rehearse a restore before installing. The installer only accepts a specifically pinned Psycheros 1.1.6 source revision; it does **not** patch arbitrary installations.
 
 ## What it does
 
@@ -18,6 +18,8 @@ One Psychopomp installation connects **one existing Psycheros companion to one T
 - **Reactions and photos:** native Telegram reactions and single-photo messaging, using Psycheros's existing image handling.
 - **Recorded voice notes (experimental):** receive Telegram voice messages and deliberately send spoken replies using Psycheros's already-configured audio understanding and text-to-speech services. No separate voice provider is added.
 - **Owner control:** approve contacts and rooms, configure participation and limits, pause traffic, and manage group/topic instructions through the plugin's settings.
+- **Recovery controls:** review uncertain private and group deliveries, reconcile interrupted private turns, and see DM reset blockers before rebinding.
+- **Voluntary messages:** `send_telegram_dm` can initiate messages to owner-approved companion DMs, verified human DMs, and approved groups/topics through opaque destination selectors. Existing `recipient_id` remains the legacy companion-contact argument; authorization is rechecked when sending.
 
 Psychopomp does **not** create a new identity, replace Psycheros, or require everyone in a group to use the same Psychopomp installation.
 
@@ -25,20 +27,20 @@ Psychopomp does **not** create a new identity, replace Psycheros, or require eve
 
 | Area | What has been verified | What still needs testing |
 | --- | --- | --- |
-| Telegram text, groups, and reactions | Previous RC.13 installations have been exercised live; RC.14 regressions passed | Wider installation and recovery scenarios |
-| Single photos | Live incoming DM photo understanding on two installations | More outgoing and group/topic acceptance |
-| Voice notes | Synthetic inbound/outbound tests and a real FFmpeg/Opus conversion smoke test | Actual speech providers and Telegram playback |
-| Installer | 10 deterministic tests, packaged manifest verification, Windows PowerShell synthetic preflight | Real native macOS/Linux runs, owner installation rehearsal, full Docker image/volume cutover |
+| Telegram DMs, groups, topics, recovery, voluntary destinations | Final RC.15 source exercised on two maintainer installations; synthetic regression suites passed | Wider community routes and interrupted upgrade rehearsal |
+| Single photos | Incoming and explicit outgoing paths tested | Flux-generated images are not automatically journaled in the known affected path; some media require explicit sending |
+| Voice notes | Synthetic transport tests | Real speech providers and Telegram playback across platforms |
+| Installer | Synthetic source, upgrade, backup, restore, and Docker-volume tests; release manifest verification | Real native macOS/Linux runs and full Docker cutover |
 
-The RC.14 voice and installer packages have **not** been installed in the maintainers' live companion environments. These are preview builds, not stable-release guarantees. See the [voice review](docs/PHASE-6-RC14-REVIEW.md) and [installer review](docs/PHASE-8-RC14-INSTALLER-REVIEW.md) for detailed evidence and limitations.
+RC.15's farewell-loop guidance is model-guided and cannot guarantee closure. A known image-caption fixture fails on the prior development baseline too. The RC.15 community installer itself still needs owner-controlled acceptance before publication. Historical RC.14 reviews remain in [docs](docs/).
 
 ## Compatibility
 
-**Required Psycheros base:** version **1.1.3**, upstream commit:
+**Required Psycheros base:** version **1.1.6**, upstream commit:
 
-`2b954d94bb0ead700895cd92b9ec04926d1452d5`
+`58b06cfaa32dfdffe0fd1dde8b8131db414f620e`
 
-The community installer bundles a **single cumulative compatibility patch** for that revision and the matching **disabled RC.14 plugin**. Do not stack older Psychopomp patches on top. Upgrading from an older patched Psychopomp host requires a **separate clean pinned checkout**; keep your existing data directory and the old installation intact until acceptance testing succeeds.
+The community installer bundles a **single cumulative compatibility patch** for that revision and the matching **disabled RC.15 plugin**. Do not stack older Psychopomp patches on top. An RC.14 / Psycheros 1.1.3 installation requires a **separate clean pinned 1.1.6 checkout** and an owner-controlled, stopped-state rehearsal using copies of its existing data. The installer does not prove that every older data migration is safe. Keep the old source, data backup, and container intact until acceptance testing succeeds.
 
 | Installation route | Preview availability |
 | --- | --- |
@@ -52,7 +54,7 @@ You will need **Deno 2, Git, FFmpeg with Ogg/Opus support**, and control over yo
 
 ## Getting started
 
-1. Download **`psychopomp-0.3.0-rc.14-community-installer.zip`** from the `v0.3.0-rc.14` GitHub pre-release, once published. Verify its SHA-256 checksum against the release notes.
+1. Download **`psychopomp-0.3.0-rc.15-community-installer.zip`** from the `v0.3.0-rc.15` GitHub pre-release, once published. Verify its SHA-256 checksum against the release notes.
 2. Extract the ZIP and read the **[community installer guide](community-installer/README.md)** all the way through. Identify your exact Psycheros source, data root, and Entity Core data location before changing anything.
 3. Use the matching `install.ps1` (Windows) or `install.sh` (macOS/Linux) **preflight** command to check compatibility and prerequisites. Docker users should follow the separate named-volume procedure in the guide.
 4. Stop the correct service, make a **fresh backup**, verify it, and rehearse a restore into separate test data. Install only after the rehearsal succeeds. The installer does not automatically stop your service or reconfigure your deployment.
@@ -62,7 +64,7 @@ You will need **Deno 2, Git, FFmpeg with Ogg/Opus support**, and control over yo
 
 For actual installation commands, backup flags, recovery steps, and Docker volume examples, use the **[full installer guide](community-installer/README.md)** rather than guessing from this overview.
 
-Contributors can reproduce the packages using the [RC.14 build notes](docs/BUILDING.md).
+Contributors can reproduce the packages using the [RC.15 build notes](docs/BUILDING.md).
 
 ## Help test Psychopomp
 

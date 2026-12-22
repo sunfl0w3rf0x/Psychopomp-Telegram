@@ -52,7 +52,7 @@ async function fixture() {
   );
   await Deno.writeTextFile(
     join(source, "packages/psycheros/deno.json"),
-    JSON.stringify({ version: "1.1.3" }),
+    JSON.stringify({ version: "1.1.6" }),
   );
   await Deno.writeTextFile(join(source, "host.txt"), "base\n");
   await Deno.writeTextFile(
@@ -64,14 +64,14 @@ async function fixture() {
     join(packageRoot, "payload/plugin/plugin.json"),
     JSON.stringify({
       id: "psychopomp",
-      version: "0.3.0-rc.14",
+      version: "0.3.0-rc.15",
       apiVersion: 3,
       enabled: false,
     }),
   );
   await Deno.writeTextFile(
     join(packageRoot, "payload/plugin/src/plugin.ts"),
-    "export default { version: '0.3.0-rc.14' };\n",
+    "export default { version: '0.3.0-rc.15' };\n",
   );
   await Deno.writeFile(
     join(packageRoot, "payload/plugin.zip"),
@@ -125,8 +125,8 @@ async function fixture() {
   await Deno.writeTextFile(
     join(packageRoot, "release.json"),
     JSON.stringify({
-      release: "0.3.0-rc.14",
-      hostVersion: "1.1.3",
+      release: "0.3.0-rc.15",
+      hostVersion: "1.1.6",
       baseCommit,
       compatibleTree,
       files,
@@ -188,7 +188,7 @@ Deno.test("fresh source install verifies hashes, patch tree, backup and state", 
   }
 });
 
-Deno.test("upgrade preserves plugin state and leaves previous code available", async () => {
+Deno.test("RC.14 plugin upgrade preserves state and leaves previous code available", async () => {
   const f = await fixture();
   try {
     const old = join(f.dataRoot, ".psycheros/plugins/psychopomp");
@@ -198,7 +198,7 @@ Deno.test("upgrade preserves plugin state and leaves previous code available", a
       join(old, "plugin.json"),
       JSON.stringify({
         id: "psychopomp",
-        version: "0.3.0-rc.13",
+        version: "0.3.0-rc.14",
         enabled: true,
       }),
     );
@@ -239,6 +239,9 @@ Deno.test("modified, unsupported and tampered installations stop before writes",
     await Deno.writeTextFile(join(f.source, "host.txt"), "user changes\n");
     await rejects(() => inspect(f.options, codecOkay), /local modifications/);
     await git(f.source, "restore", "host.txt");
+    await Deno.writeTextFile(join(f.source, "untracked.ts"), "export {};\n");
+    await rejects(() => inspect(f.options, codecOkay), /local modifications/);
+    await Deno.remove(join(f.source, "untracked.ts"));
     await Deno.writeTextFile(
       join(f.source, "packages/psycheros/deno.json"),
       JSON.stringify({ version: "1.2.0" }),
@@ -252,7 +255,7 @@ Deno.test("modified, unsupported and tampered installations stop before writes",
     await rejects(() => verifyPackage(f.packageRoot), /verification failed/);
     await Deno.writeTextFile(
       join(f.packageRoot, "payload/plugin/src/plugin.ts"),
-      "export default { version: '0.3.0-rc.14' };\n",
+      "export default { version: '0.3.0-rc.15' };\n",
     );
     await Deno.writeTextFile(
       join(f.packageRoot, "payload/plugin/src/unlisted.ts"),

@@ -1,7 +1,7 @@
 {
   "id": "psychopomp",
   "name": "Psychopomp",
-  "version": "0.3.0-rc.14",
+  "version": "0.3.0-rc.15",
   "apiVersion": 3,
   "description": "Telegram text, single-photo, and voice-note bridge for Psycheros private DMs and approved groups",
   "enabled": false,

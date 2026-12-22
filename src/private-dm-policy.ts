@@ -240,6 +240,61 @@ export class PrivateDmPolicy {
       return true;
     });
   }
+  /** Owner review settles the host first, then releases one coalesced opportunity. */
+  async recoverInterrupted(
+    botId: string, chatId: string, conversationId: string,
+    messageId: string, latestMessageId: string,
+    host: PsycherosExternalConversationService,
+  ): Promise<{ reconciled: boolean; coalesced: number; pending: boolean }> {
+    if (!ID.test(botId) || !ID.test(chatId) || !ID.test(messageId) ||
+      !ID.test(latestMessageId) || !conversationId ||
+      !host.getTelegramDmTurnReview ||
+      !host.reconcileTelegramDmInterruptedTurn) {
+      throw new Error("Compatible private turn review service unavailable");
+    }
+    return await this.exclusive(async () => {
+      const state = await this.read();
+      const row = state.deferred.find((d) => d.botId === botId &&
+        d.chatId === chatId && d.conversationId === conversationId);
+      const review = await host.getTelegramDmTurnReview!(
+        { botId, chatId }, messageId, latestMessageId);
+      if (review.conversationId !== conversationId) {
+        throw new Error("Private DM binding changed; reload review");
+      }
+      if (!row) {
+        if (review.state === "superseded" || review.state === "completed") {
+          return { reconciled: false, coalesced: 0, pending: false };
+        }
+        throw new Error("Deferred private turn changed; reload review");
+      }
+      if (row.state === "pending" && row.messageId === latestMessageId &&
+        (review.state === "superseded" || review.state === "completed")) {
+        return { reconciled: false, coalesced: 0, pending: true };
+      }
+      if (row.state !== "uncertain" || row.messageId !== messageId ||
+        row.latestMessageId !== latestMessageId || !review.canClose) {
+        throw new Error("Private turn or latest input changed; review again");
+      }
+      const binding = (await host.listTelegramDmSettings?.(botId))?.bindings.find(
+        (b) => b.botId === botId && b.chatId === chatId);
+      if (!binding || binding.conversationId !== conversationId ||
+        !binding.enabled || binding.participation !== "active") {
+        throw new Error("Authorized private DM binding changed");
+      }
+      const result = await host.reconcileTelegramDmInterruptedTurn!(
+        { botId, chatId }, messageId, latestMessageId, conversationId);
+      if (latestMessageId === messageId) {
+        state.deferred = state.deferred.filter((d) => d !== row);
+      } else {
+        row.messageId = latestMessageId;
+        row.state = "pending";
+        row.dueAt = this.nextEligible(state, botId, chatId, this.now());
+        delete row.reason;
+      }
+      await this.write(state);
+      return { ...result, pending: latestMessageId !== messageId };
+    });
+  }
   async dispatch(botId: string, chatId: string, messageId: string,
     host: PsycherosExternalConversationService) {
     try {

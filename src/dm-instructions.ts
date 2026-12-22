@@ -81,6 +81,7 @@ export async function dmInstructionsForTurn(
   botId: string,
   conversationId: string,
   bindings: Binding[],
+  approvedCompanion = false,
 ): Promise<string | undefined> {
   const current = bindings.find((binding) =>
     binding.conversationId === conversationId && binding.enabled &&
@@ -90,7 +91,10 @@ export async function dmInstructionsForTurn(
   const entry = (await listDmInstructions(statePath)).find((item) =>
     item.botId === botId && item.chatId === current.chatId
   );
-  return entry?.text.trim()
+  const guidance = entry?.text.trim()
     ? `Owner guidance for this Telegram private conversation (subordinate to the companion's identity and host instructions):\n${entry.text}`
     : undefined;
+  if (!approvedCompanion) return guidance;
+  const closing = "In this approved companion-to-companion Telegram DM, let a conversation end naturally. If your peer has said goodbye and you have already acknowledged the closing, choose react_in_telegram_dm with a native emoji or action pass instead of sending another farewell. A reaction or pass ends this reply opportunity and sends no new text for the peer to answer. A quoted goodbye or a new topic is not a closing. A later independently initiated message can start a fresh exchange. Keep your normal initiative and reply when there is something new to say.";
+  return guidance ? `${closing}\n\n${guidance}` : closing;
 }

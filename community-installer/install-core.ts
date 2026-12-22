@@ -1,4 +1,4 @@
-/** Offline Psychopomp RC.14 installer. Deno 2, no shell interpolation. */
+/** Offline Psychopomp RC.15 installer. Deno 2, no shell interpolation. */
 import {
   basename,
   dirname,
@@ -262,7 +262,7 @@ async function inspectHostSource(
       `Psycheros ${version} is unsupported; this package requires ${manifest.hostVersion}.`,
     );
   }
-  if (await git(source, "status", "--porcelain", "--untracked-files=no")) {
+  if (await git(source, "status", "--porcelain")) {
     fail(
       "Psycheros source has local modifications or a partial patch. No files were changed.",
     );
@@ -274,7 +274,7 @@ async function inspectHostSource(
     : head === manifest.baseCommit
     ? "clean-upstream"
     : fail(
-      "This Psycheros source revision is unsupported. Keep your data and use the exact 1.1.3 checkout.",
+      `This Psycheros source revision is unsupported. Keep your data and use a separate checkout of ${manifest.baseCommit}.`,
     );
   if (state === "clean-upstream") {
     await git(
@@ -325,7 +325,7 @@ export async function prepareHostSource(
   return state;
 }
 
-/** New checkout only; never rewrites an existing RC.13 or custom source. */
+/** New checkout only; never rewrites an existing patched or custom source. */
 export async function clonePinnedSource(
   target: string,
   packageRoot: string,

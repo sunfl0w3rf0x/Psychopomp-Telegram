@@ -4,6 +4,8 @@ import { pathToFileURL } from "node:url";
 import { PrivateContacts } from "./private-contacts.ts";
 import { privateDmPolicy } from "./private-dm-policy.ts";
 import { dmReactionTool, setReactionRuntime } from "./reactions.ts";
+import { sendTelegramDmTool, setSendDmRuntime } from "./send-dm-tool.ts";
+import { voluntaryDestinations } from "./destinations.ts";
 
 const source = Deno.env.get("PSYCHEROS_DEV_CHECKOUT");
 
@@ -63,6 +65,17 @@ Deno.test({ name: "claimed goodnight DM reacts without text to its exact receipt
       await service.setTelegramDmParticipation(key, "active");
       await new PrivateContacts(statePath).addOutbound("101", "202",
         "@synthetic_peer", "Peer");
+      await new PrivateContacts(statePath).receive({
+        ...incoming("6", "Independent hello"), updateId: 6,
+        senderUsername: "synthetic_peer",
+      }, async () => {});
+      setSendDmRuntime({ botId: "101", statePath,
+        signal: controller.signal, service });
+      const destination = (await voluntaryDestinations(statePath, "101",
+        service)).find((row) => row.kind === "companion")!.selector;
+      strictEqual((await sendTelegramDmTool.execute({ destination,
+        text: "Independent invitation" }, { toolCallId: "voluntary-1",
+        conversationId: "source" })).isError, undefined);
       host.tools = { getDefinitions: () => [dmReactionTool.definition],
         executeAll: (calls: Array<{ id: string; function: { arguments: string } }>,
           context: { telegramReactionTarget?: { kind: "group" | "dm"; messageId: string };
@@ -83,9 +96,10 @@ Deno.test({ name: "claimed goodnight DM reacts without text to its exact receipt
       strictEqual(sends, 1);
       strictEqual(modelCalls, 1);
       strictEqual((await policy.status("101")).deferred.length, 0);
-      strictEqual(host.db.peekTelegramDmDelivery("101"), null);
+      strictEqual((host.db.peekTelegramDmDelivery("101") as
+        { content?: string } | null)?.content, "Independent invitation");
       strictEqual(host.db.getMessages(binding.conversationId)
-        .filter((row) => row.role === "assistant" && row.content.trim()).length, 0);
+        .filter((row) => row.role === "assistant" && row.content.trim()).length, 1);
       strictEqual(await service.requestTelegramDmTurn({ ...key, messageId: "7" })
         .then((r: { state: string }) => r.state), "duplicate");
       strictEqual(modelCalls, 1);
@@ -100,6 +114,11 @@ Deno.test({ name: "claimed goodnight DM reacts without text to its exact receipt
         messageId: "8" }), "completed");
       strictEqual(host.db.getMessages(binding.conversationId)
         .filter((row) => row.role === "user").length, 2);
-    } finally { setReactionRuntime(); await server.stop();
+      strictEqual((await sendTelegramDmTool.execute({ destination,
+        text: "A new independent topic" }, { toolCallId: "voluntary-2",
+        conversationId: "source" })).isError, undefined);
+      strictEqual(host.db.getMessages(binding.conversationId)
+        .filter((row) => row.role === "assistant" && row.content.trim()).length, 2);
+    } finally { setSendDmRuntime(); setReactionRuntime(); await server.stop();
       await Deno.remove(root, { recursive: true }); }
   } });

@@ -1,4 +1,4 @@
-/** Deterministic, complete RC.14 community installer bundle. */
+/** Deterministic, complete RC.15 community installer bundle. */
 import JSZip from "npm:jszip@3";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,16 +7,14 @@ const repo = join(dirname(fileURLToPath(import.meta.url)), "..");
 const host = Deno.env.get("PSYCHEROS_DEV_CHECKOUT");
 if (!host) {
   throw new Error(
-    "Set PSYCHEROS_DEV_CHECKOUT to the isolated RC.14 host checkout",
+    "Set PSYCHEROS_DEV_CHECKOUT to the isolated final RC.15 host checkout",
   );
 }
-const expectedHost = "48e1490d1b6f8306816d5b3496645e91ca2fdd64";
-const expectedTree = "7ddd6bd4b36cbbae41b3dac5a343eae098e637cb";
-const baseCommit = "2b954d94bb0ead700895cd92b9ec04926d1452d5";
+const expectedHost = "1cb69998def0d076ebcdcdbcb36bfdc55fdd9a28";
+const expectedTree = "aac94c19367e4f5b7804deff8935d187134357fa";
+const baseCommit = "58b06cfaa32dfdffe0fd1dde8b8131db414f620e";
 const patchHash =
-  "f836d75356e37779afd911b3f77d9340038ada67bc0c84f13daa55ef3074e2a2";
-const pluginHash =
-  "0a1b50be301290d47ccdbd6988faf9a5ff25e56602332d4898c797caee4f55b9";
+  "122abced387e1e643edbe621f9db067fa87dba2d36145c2a6fe867436df76e91";
 const decoder = new TextDecoder();
 async function git(...args: string[]) {
   const output = await new Deno.Command("git", {
@@ -29,15 +27,15 @@ async function git(...args: string[]) {
   return decoder.decode(output.stdout).trim();
 }
 if (
-  await git("rev-parse", "HEAD") !== expectedHost ||
   await git("rev-parse", "HEAD^{tree}") !== expectedTree ||
   await git("status", "--porcelain")
 ) {
   throw new Error(
-    "The isolated RC.14 host checkout differs from the verified candidate",
+    "The isolated RC.15 host checkout differs from the verified tree",
   );
 }
-const release = "0.3.0-rc.14";
+await git("merge-base", "--is-ancestor", baseCommit, "HEAD");
+const release = "0.3.0-rc.15";
 const folder = join(repo, "dist", `psychopomp-${release}-community-installer`);
 const archive = `${folder}.zip`;
 try {
@@ -81,7 +79,7 @@ await add(
   "payload/compatibility.patch",
   join(
     repo,
-    "patches/psycheros/1.1.3-2b954d9-phase6/psychopomp-compatibility.rc14.patch",
+    "patches/psycheros/1.1.6-58b06cf-rc15/psychopomp-compatibility.rc15.patch",
   ),
 );
 const pluginBytes = await Deno.readFile(
@@ -97,7 +95,7 @@ if (
     name !== "plugin.json" && !/^src\/[a-z0-9-]+\.ts$/.test(name)
   )
 ) {
-  throw new Error("The RC.14 plugin ZIP has unexpected runtime files");
+  throw new Error("The RC.15 plugin ZIP has unexpected runtime files");
 }
 for (const name of pluginNames) {
   await addBytes(
@@ -105,11 +103,19 @@ for (const name of pluginNames) {
     await pluginArchive.files[name].async("uint8array"),
   );
 }
-if (
-  files["payload/compatibility.patch"] !== patchHash ||
-  files["payload/plugin.zip"] !== pluginHash
-) {
-  throw new Error("The RC.14 patch or plugin ZIP hash changed");
+if (files["payload/compatibility.patch"] !== patchHash) {
+  throw new Error("The RC.15 host patch hash changed");
+}
+for (const name of pluginNames) {
+  const source = await Deno.readTextFile(join(repo, name));
+  const packaged = await pluginArchive.files[name].async("string");
+  if (packaged !== source.replaceAll("\r\n", "\n")) {
+    throw new Error(`Plugin archive differs from verified public source: ${name}`);
+  }
+}
+const pluginManifest = JSON.parse(await pluginArchive.files["plugin.json"].async("string"));
+if (pluginManifest.version !== release || pluginManifest.enabled !== false) {
+  throw new Error("The RC.15 plugin ZIP must be disabled and version matched");
 }
 const changed = (await git("diff", "--name-only", baseCommit, "HEAD"))
   .split(/\r?\n/).filter(Boolean);
@@ -128,7 +134,10 @@ await Deno.writeTextFile(
   JSON.stringify(
     {
       release,
-      hostVersion: "1.1.3",
+      hostVersion: "1.1.6",
+      pluginZipSha256: files["payload/plugin.zip"],
+      verifiedDevelopmentHostCommit: expectedHost,
+      sourcePluginCommit: "ff25b5340d0f2bf270a2ec8456f234b582c4ab51",
       baseCommit,
       compatibleTree: expectedTree,
       hostFiles: Object.fromEntries(

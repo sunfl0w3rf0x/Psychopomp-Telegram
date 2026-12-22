@@ -63,6 +63,7 @@ export interface PsycherosExternalConversationService
     chatId: string;
     toolCallId: string;
     content: string;
+    requireHumanReceipt?: boolean;
   }): Promise<
     {
       sequence: number;
@@ -71,6 +72,11 @@ export interface PsycherosExternalConversationService
       created: boolean;
     }
   >;
+  queueTelegramGroupToolMessage?(input: { botId: string; chatId: string;
+    topicId: string; toolCallId: string; content: string }): Promise<{
+      sequence: number; conversationId: string; messageId: string;
+      created: boolean }>;
+  listTelegramVerifiedHumanDms?(botId: string): Promise<string[]>;
   recordTelegramDmPart?(
     botId: string,
     sequence: number,
@@ -296,6 +302,7 @@ export interface PsycherosExternalConversationService
     expectedConversationId: string,
     requestId: string,
     title: string,
+    existingConversationId?: string,
   ): Promise<
     { previousConversationId: string; conversationId: string; created: boolean }
   >;
@@ -316,11 +323,35 @@ export interface PsycherosExternalConversationService
       contentPreview: string;
     }>
   >;
+  reconcileTelegramDmDelivery?(
+    botId: string,
+    chatId: string,
+    sequence: number,
+    decision: "confirmed" | "skip",
+  ): Promise<{ reconciled: boolean }>;
+  getTelegramDmResetStatus?(
+    key: { botId: string; chatId: string },
+  ): Promise<
+    {
+      conversationId: string;
+      stale: boolean;
+      runningTurns: number;
+      uncertainTurns: number;
+      unclaimedInputs: number;
+      unsentOutputs: number;
+      sendingDeliveries: number;
+      uncertainDeliveries: number;
+    } | null
+  >;
   listTelegramDmDeliveryActivity?(botId: string): Promise<
     Array<{
       sequence: number;
       chatId: string;
       topicId?: string;
+      chatType?: string;
+      deliveryType?: "text" | "photo" | "voice";
+      acceptedParts?: number;
+      failureKind?: string | null;
       state:
         | "pending"
         | "sending"
@@ -340,6 +371,36 @@ export interface PsycherosExternalConversationService
   getTelegramDmTurnState?(
     key: { botId: string; chatId: string; messageId: string },
   ): Promise<"missing" | "running" | "completed" | "uncertain" | "superseded">;
+  getTelegramDmTurnReview?(
+    key: { botId: string; chatId: string },
+    messageId: string,
+    latestMessageId: string,
+  ): Promise<{
+    conversationId: string;
+    state: "running" | "uncertain" | "completed" | "superseded";
+    messageId: string;
+    latestMessageId: string;
+    recordedThroughLatest: number;
+    unclaimedThroughLatest: number;
+    otherUnfinished: number;
+    latestAlreadyClaimed: boolean;
+    newerRecorded: boolean;
+    eligibleBinding: boolean;
+    attributedAssistantRows: number;
+    snapshotMatchedRows: number;
+    assistantToolCallRows: number;
+    possibleToolRows: number;
+    journaledAssistantRows: number;
+    outputBlockers: number;
+    inFlight: boolean;
+    canClose: boolean;
+  }>;
+  reconcileTelegramDmInterruptedTurn?(
+    key: { botId: string; chatId: string },
+    messageId: string,
+    latestMessageId: string,
+    expectedConversationId: string,
+  ): Promise<{ reconciled: boolean; coalesced: number }>;
   recordTelegramDm(
     input: Omit<TelegramText, "updateId" | "photo" | "voice"> & {
       images?: Array<
